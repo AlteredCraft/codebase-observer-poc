@@ -95,7 +95,7 @@ kbd { font: 500 10.5px var(--f-mono); border: 1px solid var(--line); border-bott
 #rail, #reader { background: var(--panel); overflow-y: auto; min-height: 0; }
 #rail { border-right: 1px solid var(--line); padding: 14px 12px 14px max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: 18px; }
 #reader { border-left: 1px solid var(--line); padding: 14px max(16px, env(safe-area-inset-right, 0px)) 24px 16px; }
-#center { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-width: 0; min-height: 0; }
+#center { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-width: 0; min-height: 0; }
 
 /* ---------- rail ---------- */
 .rail-sec h2 { margin: 0 0 6px; display: flex; justify-content: space-between; align-items: baseline; }
@@ -146,7 +146,7 @@ details.fgroup[open] > summary::after { content: "\2212"; }
 .lane.sel { box-shadow: 0 0 0 2px var(--accent); }
 .lane-h { position: relative; z-index: 2; display: block; margin: 0 0 8px; padding: 1px 6px 2px 0; border-radius: 3px; max-width: 100%; cursor: pointer; }
 .lane-h:hover .ln { text-decoration: underline; text-underline-offset: 3px; }
-.lane-h .l1 { display: flex; align-items: baseline; gap: 7px; }
+.lane-h .l1 { display: flex; align-items: baseline; gap: 0 7px; flex-wrap: wrap; }
 .lane-h .sw { width: 9px; height: 9px; background: var(--hue); border-radius: 2px; flex: none; align-self: center; }
 .lane-h .ln { font: 600 12.5px var(--f-cond); letter-spacing: .1em; text-transform: uppercase; color: color-mix(in srgb, var(--hue) 55%, var(--ink)); }
 .lane-h .li { font: 400 10.5px var(--f-mono); color: var(--muted); }
@@ -215,7 +215,7 @@ details.fgroup[open] > summary::after { content: "\2212"; }
 
 /* edges */
 .e .hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
-.e .v { fill: none; stroke: var(--edge); stroke-width: var(--w, 1.2); opacity: .42; stroke-linecap: round; }
+.e .v { fill: none; stroke: var(--edge); stroke-width: var(--w, 1.2); opacity: .34; stroke-linecap: round; }
 .e.s-impl .v { stroke-dasharray: 1 3.5; }
 .e.s-fw .v { opacity: 0; stroke-dasharray: 2 3; }
 .e.s-pathonly .v { opacity: 0; stroke-dasharray: 5 3; }
@@ -241,13 +241,12 @@ details.fgroup[open] > summary::after { content: "\2212"; }
 
 /* map overlays */
 .overlay { position: absolute; background: var(--card); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); cursor: default; }
-#legend { left: 12px; top: 12px; padding: 6px 10px; font-size: 11.5px; max-width: 250px; z-index: 5; }
-#legend summary { cursor: pointer; }
-#legend ul { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; gap: 4px; }
-#legend li { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+#mapbar { display: flex; align-items: center; gap: 12px; padding: 5px 12px; background: var(--panel); border-bottom: 1px solid var(--line-soft); min-width: 0; }
+#legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 16px; flex: 1; min-width: 0; font-size: 11.5px; color: var(--ink-2); }
+#legend li { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 #legend svg { flex: none; }
-#zoom { right: 12px; top: 12px; display: flex; z-index: 5; }
-#zoom button { height: 28px; min-width: 28px; padding: 0 8px; display: grid; place-items: center; border-right: 1px solid var(--line-soft); font-weight: 500; }
+#zoom { display: flex; flex: none; border: 1px solid var(--line); border-radius: 5px; background: var(--card); overflow: hidden; }
+#zoom button { height: 26px; min-width: 28px; padding: 0 8px; display: grid; place-items: center; border-right: 1px solid var(--line-soft); font-weight: 500; }
 #zoom button:last-child { border-right: 0; }
 #zoom button:hover { background: var(--line-soft); }
 #coach { left: 12px; bottom: 12px; width: min(350px, calc(100% - 24px)); padding: 12px 14px; z-index: 6; border-color: var(--ink-2); }
@@ -259,12 +258,13 @@ details.fgroup[open] > summary::after { content: "\2212"; }
 .btn.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
 .btn[disabled] { opacity: .4; cursor: default; }
 .btn.quiet { border-color: transparent; color: var(--muted); margin-left: auto; }
+.btn { white-space: nowrap; }
 
 /* path strip */
 #strip { border-top: 1px solid var(--line); background: var(--panel); padding: 8px 12px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
-.strip-h { display: flex; flex-direction: column; gap: 5px; max-width: 250px; }
+.strip-h { display: flex; flex-direction: column; gap: 5px; }
 .strip-h .sr { font: 600 11.5px var(--f-mono); overflow-wrap: anywhere; }
-.strip-h .sc { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.strip-h .sc { display: flex; gap: 6px; align-items: center; }
 .strip-h .sn { color: var(--muted); font-size: 11.5px; min-width: 74px; }
 .strip-chips { display: flex; gap: 5px; overflow-x: auto; padding: 4px 2px 8px; align-items: center; scrollbar-width: thin; }
 .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border: 1px solid var(--line); border-radius: 13px; background: var(--card); font: 400 11px var(--f-mono); white-space: nowrap; }
@@ -325,7 +325,8 @@ details.fgroup[open] > summary::after { content: "\2212"; }
 .sl i { font-style: normal; }
 .t-k { color: var(--t-k); } .t-s { color: var(--t-s); } .t-c { color: var(--t-c); font-style: italic !important; } .t-d { color: var(--t-d); } .t-n { color: var(--t-n); font-weight: 500; } .t-m { color: var(--t-m); }
 .stepbox { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 9px 11px; margin-bottom: 14px; }
-.stepbox .st { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.stepbox .st { display: grid; gap: 2px; }
+.stepbox .st .num { font-size: 12px; color: var(--ink-2); }
 .stepbox p { margin: 4px 0 0; font-size: 12.5px; }
 .callout { border: 1px solid var(--viol); background: var(--viol-soft); border-radius: 5px; padding: 9px 11px; margin-top: 12px; font-size: 12.5px; }
 .callout b { color: var(--viol); }
@@ -366,11 +367,14 @@ details.leaf .lw { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
   #main { grid-template-columns: minmax(0, 1fr); }
   #rail { position: fixed; left: 0; top: 0; bottom: 0; width: min(300px, 86vw); z-index: 50; transform: translateX(-102%); transition: transform .2s ease; box-shadow: var(--shadow); padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
   body.rail-open #rail { transform: none; }
-  #reader { position: fixed; left: 0; right: 0; bottom: 0; height: 48%; z-index: 45; transform: translateY(102%); transition: transform .2s ease; border-left: 0; border-top: 1px solid var(--ink-2); box-shadow: var(--shadow);
+  #reader { position: fixed; left: 0; right: 0; bottom: var(--sheet-bottom, 0px); height: 48%; z-index: 45; transform: translateY(102%); transition: transform .2s ease; border-left: 0; border-top: 1px solid var(--ink-2); box-shadow: var(--shadow);
     padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
   body.reader-open #reader { transform: none; }
+  body.has-strip #reader { height: 36%; }
+  body:not(.reader-open) #reader { transform: translateY(calc(102% + var(--sheet-bottom, 0px))); }
   #reader-close { display: inline-grid; float: right; margin: 0 0 6px 8px; }
   #btn-search { min-width: 0; } #btn-search .lbl { display: none; }
+  #mapbar, #strip, #mocknote { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
   .lens { margin-left: 0; }
 }
 @media (max-width: 620px) {
@@ -380,7 +384,8 @@ details.leaf .lw { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
   .lens { margin-left: auto; }
   #strip { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .strip-h { max-width: none; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
-  #legend { max-width: 190px; }
+  #legend { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #zoom [data-z="collapse"] { display: none; }
   #mocknote { text-align: left; }
   .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .nums div:nth-child(2) { border-right: 0; } .nums div:nth-child(-n+2) { border-bottom: 1px solid var(--line-soft); }
@@ -407,15 +412,15 @@ details.leaf .lw { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
   <div id="main">
     <nav id="rail" aria-label="Contents"></nav>
     <section id="center">
+      <div id="mapbar">
+        <ul id="legend" aria-label="Legend"></ul>
+        <div id="zoom"><button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">&minus;</button><button data-z="fit">Fit</button><button data-z="collapse">Collapse all</button></div>
+      </div>
       <div id="map">
         <div id="world">
           <svg id="edges" aria-hidden="true"><defs id="defs"></defs><g id="edge-g"></g></svg>
           <div id="lanes"></div>
           <svg id="labels" aria-hidden="true"></svg>
-        </div>
-        <details id="legend" class="overlay" open><summary class="eyebrow">Legend</summary><ul id="legend-list"></ul></details>
-        <div id="zoom" class="overlay">
-          <button data-z="in" aria-label="Zoom in">+</button><button data-z="out" aria-label="Zoom out">&minus;</button><button data-z="fit">Fit</button><button data-z="collapse">Collapse all</button>
         </div>
         <div id="coach" class="overlay" hidden></div>
       </div>
@@ -625,7 +630,7 @@ function renderCards() {
       + (i.ro ? `<span class="b run" title="${i.ro} calls only the traces saw"><i></i>${i.ro}</span>` : '')
       + (i.so ? `<span class="b stat" title="${i.so} calls only static analysis saw"><i></i>${i.so}</span>` : '')
       + (i.never ? `<span class="b never" title="${plural(i.never, 'function')} no test ran"><i class="hatch"></i>${i.never}</span>` : '');
-    else meta = i.live ? `<span>${fmt(i.live.calls)} calls</span>` + (i.live.errors ? `<span class="b err">${pct(i.live.errors, i.live.calls)} err</span>` : '') + (i.live.p95 >= 50 ? `<span>${ms(i.live.p95)}</span>` : '') : 'no live spans';
+    else meta = i.live ? `<span>${fmt(i.live.calls)} calls</span>` + (i.live.errors / i.live.calls >= .05 ? `<span class="b err">${pct(i.live.errors, i.live.calls)} err</span>` : i.live.p95 >= 50 ? `<span>p95 ${ms(i.live.p95)}</span>` : '') : 'no live spans';
     $('.card-m', c).innerHTML = meta;
     els.set(id, open ? $('.card-h', c) : c);
     if (open) for (const r of $$('.row[data-id]', rows)) {
@@ -688,7 +693,7 @@ function pathFor(A, B) {
   }
   const c1 = { x: p0.x + p0.nx * k, y: p0.y + p0.ny * k }, c2 = { x: p1.x + p1.nx * k, y: p1.y + p1.ny * k };
   const r = v => Math.round(v * 10) / 10;
-  return { d: `M${r(p0.x)},${r(p0.y)} C${r(c1.x)},${r(c1.y)} ${r(c2.x)},${r(c2.y)} ${r(p1.x)},${r(p1.y)}`, mx: (p0.x + 3 * c1.x + 3 * c2.x + p1.x) / 8, my: (p0.y + 3 * c1.y + 3 * c2.y + p1.y) / 8 };
+  return { d: `M${r(p0.x)},${r(p0.y)} C${r(c1.x)},${r(c1.y)} ${r(c2.x)},${r(c2.y)} ${r(p1.x)},${r(p1.y)}`, pts: [p0, c1, c2, p1], same: A.row && B.row && A.card === B.card };
 }
 
 /* ---------- edges ---------- */
@@ -744,11 +749,25 @@ function drawEdges() {
     html += `<g class="e s-${p.style}" data-key="${esc(p.key)}"${wd ? ` style="--w:${wd}"` : ''}><path class="hit" d="${p.geo.d}"/><path class="v" d="${p.geo.d}" marker-end="url(#mk-${p.style})"/></g>`;
   }
   edgeG.innerHTML = html;
+  obstacles = $$('.card, .rchip, .lane-h, .gl', lanesEl).map(offsetIn);
 }
-function labelFor(p) {
+let obstacles = [];
+const bez = (g, t) => { const [a, b, c, d] = g.pts, u = 1 - t; return { x: u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, y: u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y }; };
+const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+function placeLabel(p, text, placed, force) {
+  if (!p.geo || p.geo.same) return null;
+  const w = text.length * 6.2 + 10, h = 14;
+  for (const t of [.5, .42, .58, .34, .66, .26, .74, .18, .82]) {
+    const pt = bez(p.geo, t), box = { x: pt.x - w / 2, y: pt.y - h / 2, w, h };
+    if (!obstacles.some(o => hits(o, box)) && !placed.some(o => hits(o, box))) { placed.push(box); return pt; }
+  }
+  return force ? bez(p.geo, .5) : null;
+}
+function labelFor(p, rest) {
   if (p.viol && S.lens !== 'live') return 'breaks the contract';
   if (S.lens === 'structure') { const t = []; if (p.imp) t.push(p.imp > 1 ? p.imp + ' imports' : 'import'); if (p.stat) t.push(plural(p.stat, 'call')); if (p.route) t.push('handler'); if (!t.length && p.impl) t.push('implements ' + p.impl); if (!t.length && p.syn) t.push('runtime ×' + fmt(p.syn)); return t.join(' · '); }
   if (S.lens === 'tests') return p.syn ? '×' + fmt(p.syn) + (p.synErr ? ` · ${fmt(p.synErr)} raised` : '') + (p.ro ? ' · runtime only' : '') : p.so ? 'never ran' : p.imp ? 'import' : '';
+  if (rest && p.live) return (p.p95 != null ? 'p95 ' + ms(p.p95) : fmt(p.live)) + (p.liveErr / p.live >= .05 ? ' · ' + pct(p.liveErr, p.live) + ' err' : '');
   return p.live ? `${fmt(p.live)} · ${pct(p.liveErr, p.live)} err${p.p95 != null ? ' · ' + ms(p.p95) : ''}` : p.syn ? 'tests ×' + fmt(p.syn) : '';
 }
 
@@ -785,14 +804,16 @@ function emphasize() {
   for (const g of [...edgeG.children]) if (/ (hi|cur)/.test(g.getAttribute('class'))) edgeG.appendChild(g);
   // labels
   let lab = '';
-  const add = (p, cls) => { const t = labelFor(p); if (t && p.geo) lab += `<text class="el ${cls}" x="${p.geo.mx.toFixed(1)}" y="${(p.geo.my + 3.5).toFixed(1)}">${esc(t)}</text>`; };
-  if (P) his.filter(h => h[1] === 'cur').forEach(h => add(h[0], 'acc'));
-  else if (his.length && his.length <= 18) his.forEach(h => add(h[0], h[0].viol ? 'viol' : ''));
-  else if (!his.length) {
-    for (const p of pairs.values()) {
-      if (!p.style || !p.geo) continue;
-      if (p.style === 'viol') add(p, 'viol');
-      else if (S.lens === 'live' && p.live && (p.p95 >= 100 || p.liveErr / p.live >= .25)) add(p, '');
+  const placed = [];
+  const add = (p, cls, force, rest) => { const t = labelFor(p, rest); if (!t) return; const pt = placeLabel(p, t, placed, force); if (pt) lab += `<text class="el ${cls}" x="${pt.x.toFixed(1)}" y="${(pt.y + 3.5).toFixed(1)}">${esc(t)}</text>`; };
+  if (P) his.filter(h => h[1] === 'cur').forEach(h => add(h[0], 'acc', true));
+  else if (his.length) { his.sort((a, b) => (b[0].viol ? 1 : 0) - (a[0].viol ? 1 : 0) || b[0].syn + b[0].live - a[0].syn - a[0].live); his.slice(0, 22).forEach(h => add(h[0], h[0].viol ? 'viol' : '', his.length === 1)); }
+  else {
+    const drawn = [...pairs.values()].filter(p => p.style && p.geo);
+    drawn.filter(p => p.style === 'viol').forEach(p => add(p, 'viol', true));
+    if (S.lens === 'live') {
+      const hot = drawn.filter(p => p.live).sort((a, b) => b.live * (b.p95 || 0) - a.live * (a.p95 || 0)).slice(0, 4);
+      for (const p of drawn) if (p.live && (hot.includes(p) || p.liveErr / p.live >= .25)) add(p, '', false, true);
     }
   }
   labelsEl.innerHTML = lab;
@@ -843,9 +864,14 @@ function applyView(anim) {
   world.classList.toggle('anim', !!anim);
   world.style.transform = `translate(${S.view.x.toFixed(1)}px,${S.view.y.toFixed(1)}px) scale(${S.view.k.toFixed(4)})`;
 }
-function insets() { const c = $('#coach'); return { top: 10, bottom: c.hidden ? 10 : c.offsetHeight + 22 }; }
+function insets(wholeMap) {
+  const c = $('#coach'); let bottom = c.hidden || wholeMap ? 10 : c.offsetHeight + 22;
+  if (matchMedia('(max-width: 1080px)').matches && document.body.classList.contains('reader-open'))
+    bottom = Math.max(bottom, $('#reader').offsetHeight - ($('#strip').hidden ? $('#mocknote').offsetHeight : 0) + 10);
+  return { top: 10, bottom };
+}
 function fit(anim = true) {
-  const vw = map.clientWidth, vh = map.clientHeight, ww = world.offsetWidth, wh = world.offsetHeight, ins = insets();
+  const vw = map.clientWidth, vh = map.clientHeight, ww = world.offsetWidth, wh = world.offsetHeight, ins = insets(true);
   const availH = Math.max(160, vh - ins.top - ins.bottom - 12);
   const k = Math.max(.3, Math.min((vw - 24) / ww, availH / wh, 1.25));
   S.view = { k, x: (vw - ww * k) / 2, y: ins.top + Math.max(0, (availH - wh * k) / 2) };
@@ -856,16 +882,24 @@ function zoomAt(cx, cy, f, anim) {
   S.view = { k, x: cx - (cx - S.view.x) * r, y: cy - (cy - S.view.y) * r }; applyView(anim);
 }
 function reveal(ids) {
-  const rs = ids.map(id => rectFor(vis(id) || id) || (els.get(id) && offsetIn(els.get(id))) || laneRect(id)).filter(Boolean);
+  revealRects(ids.map(id => rectFor(vis(id) || id) || (els.get(id) && offsetIn(els.get(id))) || laneRect(id)).filter(Boolean));
+}
+function revealRects(rs) {
   if (!rs.length) return;
   const x0 = Math.min(...rs.map(r => r.x)) - 30, y0 = Math.min(...rs.map(r => r.y)) - 30, x1 = Math.max(...rs.map(r => r.x + r.w)) + 30, y1 = Math.max(...rs.map(r => r.y + r.h)) + 30;
   const vw = map.clientWidth, ins = insets(), vh = map.clientHeight - ins.bottom, v = S.view;
   let k = v.k;
   if ((x1 - x0) * k > vw || (y1 - y0) * k > vh - ins.top) k = Math.max(.3, Math.min(vw / (x1 - x0), (vh - ins.top) / (y1 - y0)));
-  const inView = k === v.k && x0 * k + v.x >= 0 && x1 * k + v.x <= vw && y0 * k + v.y >= ins.top && y1 * k + v.y <= vh;
-  if (inView) return;
-  S.view = { k, x: vw / 2 - (x0 + x1) / 2 * k, y: (vh + ins.top) / 2 - (y0 + y1) / 2 * k }; applyView(true);
+  let x = v.x, y = v.y;
+  if (k !== v.k) { x = vw / 2 - (x0 + x1) / 2 * k; y = (vh + ins.top) / 2 - (y0 + y1) / 2 * k; }
+  else {
+    if (x0 * k + x < 0) x = -x0 * k; else if (x1 * k + x > vw) x = vw - x1 * k;
+    if (y0 * k + y < ins.top) y = ins.top - y0 * k; else if (y1 * k + y > vh) y = vh - y1 * k;
+  }
+  if (x === v.x && y === v.y && k === v.k) return;
+  S.view = { k, x, y }; applyView(true);
 }
+function revealCard(id) { const c = $(`[data-card="${CSS.escape(id)}"]`, lanesEl); if (c) revealRects([offsetIn(c)]); }
 function laneRect(id) { const el = $(`[data-lanebox="${CSS.escape(id)}"]`, lanesEl); return el ? offsetIn(el) : null; }
 
 const ptrs = new Map(); let drag = null, moved = false, pinch = null;
@@ -930,7 +964,7 @@ map.addEventListener('mouseover', e => {
 map.addEventListener('mouseleave', () => { if (S.hover) { S.hover = null; emphasize(); } });
 function toggleExpand(id) {
   if (S.expanded.has(id)) S.expanded.delete(id); else S.expanded.add(id);
-  update(); requestAnimationFrame(() => reveal([id]));
+  update(); requestAnimationFrame(() => revealCard(id));
 }
 
 /* ---------- selection ---------- */
@@ -975,7 +1009,7 @@ function renderRail() {
     ${TOURS.map((t, i) => `<button class="tour-btn ${S.tour === i ? 'on' : ''}" data-tour="${i}"><b>${esc(t.title)}</b><span>${t.steps.length} steps &middot; ${esc(t.blurb)}</span></button>`).join('')}
   </section>
   <section class="rail-sec"><h2 class="eyebrow">Requests <small>follow one through the layers</small></h2>
-    ${ROUTES.map(r => `<button class="req ${S.route === r.route ? 'on' : ''}" data-route="${esc(r.route)}"><span class="l1"><span class="m m-${r.method.toLowerCase()}">${r.method}</span><span class="rp">${esc(r.path)}</span></span><span class="l2 num">${fmt(r.tests)} test requests${r.live ? ' &middot; live p95 ' + ms(r.live.p95_ms) : ''}</span></button>`).join('')}
+    ${ROUTES.map(r => `<button class="req ${S.route === r.route ? 'on' : ''}" data-route="${esc(r.route)}"><span class="l1"><span class="m m-${r.method.toLowerCase()}">${r.method}</span><span class="rp">${esc(r.path)}</span></span><span class="l2 num">${fmt(r.tests)} in tests${r.live ? ' &middot; live p95 ' + ms(r.live.p95_ms) : ''}</span></button>`).join('')}
   </section>
   <section class="rail-sec"><h2 class="eyebrow">Findings</h2>
     <details class="fgroup" open><summary><span class="fcount fc-viol">${f.violations.length}</span>Layer violation</summary>
@@ -1197,23 +1231,28 @@ function renderReader() {
 $('#reader').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'reader-close') { document.body.classList.remove('reader-open'); return; }
-  if (b.dataset.go) { const id = b.dataset.go; if (id === 'relay') { S.sel = null; S.route = null; update(); return; } selectNode(id, { keepRoute: !!b.dataset.keep && false }); return; }
+  if (b.dataset.go) { const id = b.dataset.go; if (id === 'relay') { S.sel = null; S.route = null; update(); return; } selectNode(id, { keepRoute: !!b.dataset.keep }); return; }
   if (b.dataset.edge) { const [a, c] = b.dataset.edge.split('|'); selectEdge(a, c, { reveal: true }); return; }
   if (b.dataset.follow) followRoute(b.dataset.follow);
   if (b.dataset.tour != null) startTour(+b.dataset.tour);
 });
 
 /* ---------- path strip ---------- */
+function sheetBottom() {
+  const st = $('#strip');
+  document.body.classList.toggle('has-strip', !st.hidden);
+  document.documentElement.style.setProperty('--sheet-bottom', (st.hidden ? 0 : st.offsetHeight + $('#mocknote').offsetHeight) + 'px');
+}
 function renderStrip() {
   const el = $('#strip'), P = stepList();
-  if (!P) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; } return; }
+  if (!P) { if (!el.hidden) { el.hidden = true; el.innerHTML = ''; } sheetBottom(); return; }
   const r = routeOf[S.route];
   const chip = (s, i) => `<button class="chip ${i === S.step ? 'on' : ''} ${s.errors ? 'err' : ''} ${s.repeat ? 'rep' : ''}" data-i="${i}" style="--hue:${hueOf(byId.get(s.id))}" title="${esc(short(s.id))}"><span class="cn">${i + 1}</span><span>${esc(tail(s.id))}</span><span class="cc">&times;${fmt(s.count)}${s.errors ? ' &middot; ' + fmt(s.errors) + ' raised' : ''}</span></button>`;
   const fw = s => `<button class="chip fw" data-fw="${esc(s.id)}" title="${esc(short(s.id))}">${esc(tail(s.id))}</button>`;
   el.innerHTML = `<div class="strip-h"><span class="sr"><span class="m m-${r.method.toLowerCase()}">${r.method}</span> ${esc(r.path)}</span>
       <span class="sc"><button class="btn" data-s="prev" ${S.step < 0 ? 'disabled' : ''} aria-label="Previous step">&larr;</button><button class="btn primary" data-s="next" ${S.step >= P.main.length - 1 ? 'disabled' : ''}>Next &rarr;</button><span class="sn num">${S.step < 0 ? 'Overview' : `Step ${S.step + 1} of ${P.main.length}`}</span><button class="btn quiet" data-s="close">Close</button></span></div>
     <div class="strip-chips">${S.showFw ? P.pre.map(fw).join('') : ''}<button class="chip fwt" data-s="fw" aria-pressed="${S.showFw}" title="Middleware and Depends providers FastAPI runs around the handler">${S.showFw ? 'Hide framework steps' : `Framework steps (${P.fw.length})`}</button>${P.main.map(chip).join('')}${S.showFw ? P.post.map(fw).join('') : ''}</div>`;
-  el.hidden = false;
+  el.hidden = false; sheetBottom();
   const on = $('.chip.on', el); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 $('#strip').addEventListener('click', e => {
@@ -1230,11 +1269,11 @@ $('#strip').addEventListener('click', e => {
 const sw = (color, dash = '', w = 2) => `<svg width="26" height="8" viewBox="0 0 26 8"><path d="M1 4h20" stroke="${color}" stroke-width="${w}" stroke-dasharray="${dash}" fill="none"/><path d="M19 1l6 3-6 3z" fill="${color}"/></svg>`;
 function renderLegend() {
   const items = {
-    structure: [[sw('var(--edge)', '', 1.4), 'Import or call'], [sw('var(--edge)', '1 3.5', 1.4), 'Implements a port'], [sw('var(--viol)'), 'Import that breaks the contract']],
-    tests: [[sw('var(--edge)', '', 1.4), 'In the source and in the traces'], [sw('var(--stat)', '5 4'), 'Source only: no test made the call'], [sw('var(--run)'), 'Traces only: static analysis missed it'], ['<span class="b never" style="width:26px;justify-content:center"><i class="hatch"></i></span>', 'Functions no test ran'], [sw('var(--viol)'), 'Contract violation']],
-    live: [[sw('color-mix(in srgb, var(--ok) 55%, var(--edge))', '', 3), 'Width is call volume'], [sw('var(--stat)', '', 2), '5% of calls or more fail'], [sw('var(--viol)', '', 2), '25% or more fail'], ['<span style="width:26px;text-align:center;color:var(--muted)">Aa</span>', 'Faded: no live spans']],
+    structure: [[sw('var(--edge)', '', 1.4), 'Import or call', 'One module imports or calls another'], [sw('var(--edge)', '1 3.5', 1.4), 'Implements a port', 'An adapter method that satisfies a Protocol method'], [sw('var(--viol)'), 'Breaks the contract', 'An import the layer contract forbids']],
+    tests: [[sw('var(--edge)', '', 1.4), 'Source and traces agree', 'The call is in the source and a test request made it'], [sw('var(--stat)', '5 4'), 'Source only', 'The call is in the source and no test request made it'], [sw('var(--run)'), 'Traces only', 'A test request made the call and static analysis has no edge for it'], ['<span class="b never" style="width:14px;justify-content:center"><i class="hatch"></i></span>', 'Never ran in tests', 'Functions no test request executed'], [sw('var(--viol)'), 'Breaks the contract', 'An import the layer contract forbids']],
+    live: [[sw('color-mix(in srgb, var(--ok) 55%, var(--edge))', '', 3), 'Width is call volume', 'Thicker edges carried more live calls'], [sw('var(--stat)', '', 2), '5% or more fail', 'At least 5% of live calls on this edge raised'], [sw('var(--viol)', '', 2), '25% or more fail', 'At least 25% of live calls on this edge raised'], ['<span style="width:18px;text-align:center;color:var(--muted)">Aa</span>', 'Faded: no live spans', 'Only route handlers and @traced functions report live']],
   }[S.lens];
-  $('#legend-list').innerHTML = items.map(i => `<li>${i[0]}<span>${i[1]}</span></li>`).join('') + (S.route ? `<li>${sw('var(--accent)', '', 2.4)}<span>The request you are following</span></li>` : '');
+  $('#legend').innerHTML = '<li class="eyebrow">' + ({ structure: 'Structure', tests: 'Tests vs static', live: 'Live traffic' }[S.lens]) + '</li>' + items.map(i => `<li title="${i[2]}">${i[0]}<span>${i[1]}</span></li>`).join('') + (S.route ? `<li>${sw('var(--accent)', '', 2.4)}<span>This request</span></li>` : '');
   for (const b of $$('.lens button')) b.setAttribute('aria-checked', b.dataset.lens === S.lens);
 }
 $('.lens').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setLens(b.dataset.lens); });
@@ -1242,7 +1281,7 @@ $('#snap-sha').textContent = (D.meta.commit || '').slice(0, 7);
 const PROD = { static: ['Static pass', 'Imports, symbols, calls and layer contracts read from the source.'], synthetic: ['Test traces', 'Calls recorded while the test suite ran.'], live: ['Live traffic', 'Spans posted by a running relay.'] };
 $('#snap-pop').innerHTML = `<h4 class="eyebrow">Three data layers, one commit</h4><dl>${D.producers.map(p => `<div><dt>${PROD[p.source][0]}</dt><dd>${PROD[p.source][1]}<br><span class="mono">${esc(p.info)}</span> &middot; ${esc(p.produced_at.replace('T', ' ').slice(0, 16))} UTC</dd></div>`).join('')}</dl>`;
 const snapToggle = on => { $('#snap-pop').hidden = !on; $('#snap').setAttribute('aria-expanded', on); };
-$('#snap').addEventListener('click', e => { e.stopPropagation(); snapToggle($('#snap-pop').hidden); });
+$('#snap').addEventListener('click', e => { e.stopPropagation(); snapToggle(true); });
 $('.snap-wrap').addEventListener('mouseenter', () => snapToggle(true));
 $('.snap-wrap').addEventListener('mouseleave', () => snapToggle(false));
 document.addEventListener('click', e => { if (!e.target.closest('.snap-wrap')) snapToggle(false); });
