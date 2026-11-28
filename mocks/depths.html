@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Observer Depths</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jacquard+24&family=Martian+Mono:wght@400;600&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Layout: HUD strip on top; cross-section map + quest on the left, the dungeon in the
+     centre with prompt and log under it, room card + inspector on the right. Single dark theme. */
+  :root {
+    color-scheme: dark;
+    --void: #10121b; --panel: #181b28; --panel-2: #1f2333; --line: #2e3348; --line-2: #434a66;
+    --ink: #ece5d3; --ink-2: #b3ad9e; --ink-3: #7d7a75;
+    --exit: #efe6cf; --quest: #ffb224; --breach: #f0524f; --port: #4fd1d9; --secret: #e479c5;
+    --hazard: #ff8a3d; --bone: #a9aeb4; --player: #fff7dc;
+    /* stone per wing, as "H S% L%": gate, then the contract layers in order, then outside */
+    --stone-0: 42 20% 60%; --stone-1: 96 14% 52%; --stone-2: 30 30% 56%; --stone-3: 207 24% 58%;
+    --stone-4: 166 22% 50%; --stone-5: 270 22% 62%; --stone-6: 222 8% 58%;
+    --f-display: "Jacquard 24", "Martian Mono", ui-monospace, monospace;
+    --f-mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --f-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--void); color: var(--ink); font: 14px/1.45 var(--f-body); overflow: hidden; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+  :focus-visible { outline: 2px solid var(--quest); outline-offset: 2px; }
+  kbd { font: 600 10px var(--f-mono); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 3px; padding: 1px 4px; color: var(--ink-2); }
+  h1, h2, h3, p { margin: 0; }
+  .mono { font-family: var(--f-mono); }
+
+  #app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; padding-block: 10px;
+         padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .fatal { padding: 40px; font-family: var(--f-mono); }
+
+  .hud { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+  .hud h1 { font: 400 30px/1 var(--f-display); letter-spacing: .01em; color: var(--ink); }
+  .where { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
+  .where .depth { font: 600 11px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+  .where .room { font: 600 13px var(--f-mono); color: var(--ink); overflow-wrap: anywhere; }
+  .prog { display: flex; gap: 12px; margin-left: auto; flex-wrap: wrap; }
+  .prog div { font: 400 11px var(--f-mono); color: var(--ink-3); white-space: nowrap; }
+  .prog b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .btn { border: 1px solid var(--line-2); border-radius: 4px; padding: 5px 9px; font: 500 12px var(--f-body); color: var(--ink); background: var(--panel); }
+  .btn:hover { border-color: var(--ink-2); }
+  .btn.warn { border-color: var(--breach); color: var(--breach); }
+  .confirm { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2); }
+
+  main { display: grid; grid-template-columns: 290px minmax(0, 1fr) 372px; gap: 12px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 12px; min-width: 0; }
+  .card > h2 { font: 600 10.5px var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 8px;
+               display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .card > h2 span { letter-spacing: 0; text-transform: none; font-weight: 400; }
+  .scroll { overflow: auto; min-height: 0; }
+  .grow { flex: 1 1 0; }
+
+  /* cross-section map */
+  .xmap { position: relative; }
+  .xmap svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .band { padding: 6px 0 8px; border-top: 1px dashed var(--line); position: relative; }
+  .band:first-of-type { border-top: 0; padding-top: 0; }
+  .band-h { font: 600 10px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 5px; }
+  .wings { display: flex; gap: 10px; }
+  .wing { flex: 1 1 0; min-width: 0; --st: var(--stone-6); }
+  .wing-h { font: 400 9.5px var(--f-mono); color: hsl(var(--st)); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 5px 5px; }
+  .cell { height: 21px; border-radius: 2px; font: 500 10px/19px var(--f-body); padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          border: 1px solid transparent; position: relative; z-index: 1; text-align: center; }
+  .cell.fog { background: repeating-linear-gradient(135deg, #171a26 0 3px, #131520 3px 6px); cursor: default; }
+  .cell.ghost { border: 1px dashed hsl(var(--st) / .7); color: hsl(var(--st)); background: var(--panel); cursor: default; }
+  .cell.seen { background: linear-gradient(hsl(var(--st) / .26), hsl(var(--st) / .26)), var(--panel); border-color: hsl(var(--st) / .6); color: var(--ink); }
+  .cell.seen:hover { background: linear-gradient(hsl(var(--st) / .42), hsl(var(--st) / .42)), var(--panel); }
+  .cell.here { background: linear-gradient(hsl(var(--st) / .5), hsl(var(--st) / .5)), var(--panel); border-color: var(--player); color: var(--player); font-weight: 600; box-shadow: 0 0 0 1px var(--player); }
+  .xmap.big .cells { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 10px; }
+  .xmap.big .cell { height: auto; min-height: 44px; padding: 6px 8px; font: 600 11px/1.3 var(--f-mono); text-align: left; white-space: normal; }
+  .xmap.big .cell small { display: block; font: 400 11px var(--f-body); color: var(--ink-2); }
+  .xmap.big .band { padding: 12px 0 18px; }
+  .xmap.big .band-h { font-size: 11px; margin-bottom: 8px; }
+  .xmap.big .wing-h { font-size: 11px; margin-bottom: 6px; }
+  .xmap.big .wings { gap: 28px; }
+  .lk { fill: none; stroke: var(--ink-3); stroke-width: 1; opacity: .4; }
+  .lk.cur { opacity: .95; stroke: var(--exit); stroke-width: 1.3; }
+  .lk.port { stroke: var(--port); stroke-dasharray: 3 3; }
+  .lk.breach { stroke: var(--breach); stroke-width: 1.6; opacity: .95; }
+  .lk.gate { stroke: var(--quest); opacity: .55; }
+  .maplegend { display: flex; gap: 6px 16px; flex-wrap: wrap; font: 400 11px var(--f-mono); color: var(--ink-2); margin-top: 10px; }
+  .maplegend i { display: inline-block; width: 22px; border-top: 2px solid var(--ink-3); vertical-align: middle; margin-right: 6px; }
+  .maplegend i.port { border-top: 2px dashed var(--port); } .maplegend i.breach { border-color: var(--breach); } .maplegend i.gate { border-color: var(--quest); }
+
+  /* quest */
+  .quest-h { font: 600 13px var(--f-mono); overflow-wrap: anywhere; }
+  .meter { height: 4px; background: var(--panel-2); border-radius: 2px; margin: 8px 0; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--quest); }
+  .stops { list-style: none; margin: 0; padding: 0; font: 400 11px/1.5 var(--f-mono); }
+  .stops li { display: flex; gap: 6px; align-items: baseline; color: var(--ink-2); padding: 1px 0; }
+  .stops li::before { content: ""; flex: none; width: 8px; height: 8px; border: 1px solid var(--ink-3); border-radius: 1px; transform: translateY(1px); }
+  .stops li.done { color: var(--ink-3); } .stops li.done::before { background: var(--ink-3); }
+  .stops li.next { color: var(--quest); font-weight: 600; } .stops li.next::before { border-color: var(--quest); box-shadow: 0 0 0 2px rgb(255 178 36 / .25); }
+  .stops li span { min-width: 0; }
+  .stops li span > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+  .stops small { color: var(--ink-3); font-weight: 400; font-size: 10px; }
+  .muted { color: var(--ink-2); } .dim { color: var(--ink-3); } .small { font-size: 12px; }
+
+  /* stage */
+  .stage { position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; min-height: 240px; background: var(--void); flex: 1 1 0; outline-offset: -2px; touch-action: none; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .veil { position: absolute; inset: 0; background: rgb(16 18 27 / .38); display: flex; justify-content: center; align-items: flex-start; padding: 14px; z-index: 5; }
+  .veil-card { background: var(--panel); border: 1px solid var(--line-2); border-radius: 4px; padding: 12px 16px; max-width: 520px; display: grid; gap: 6px; text-align: center; }
+  .veil-card h2 { font: 400 26px/1 var(--f-display); }
+  .veil-card p { color: var(--ink-2); font-size: 13px; }
+  .veil-card .go { justify-self: center; background: var(--quest); color: #1c1503; font: 600 13px var(--f-body); padding: 7px 16px; border-radius: 4px; text-align: center; }
+  .lost { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 4; background: var(--panel); border: 1px solid var(--quest); color: var(--quest);
+          font: 500 12px var(--f-body); padding: 4px 10px; border-radius: 4px; white-space: nowrap; }
+  .pad { position: absolute; bottom: 10px; right: 10px; z-index: 3; display: none; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); gap: 4px; }
+  .pad button, .use { background: rgb(24 27 40 / .86); border: 1px solid var(--line-2); border-radius: 6px; text-align: center; font: 600 16px var(--f-mono); color: var(--ink); }
+  .pad .u { grid-column: 2; grid-row: 1; } .pad .l { grid-column: 1; grid-row: 2; } .pad .d { grid-column: 2; grid-row: 2; } .pad .r { grid-column: 3; grid-row: 2; }
+  .use { position: absolute; bottom: 10px; left: 10px; z-index: 3; width: 56px; height: 56px; display: none; border-color: var(--quest); color: var(--quest); }
+  .chooser { position: absolute; inset: 0; z-index: 6; background: rgb(16 18 27 / .72); display: flex; align-items: center; justify-content: center; padding: 14px; }
+  .chooser-card { background: var(--panel); border: 1px solid var(--line-2); border-radius: 4px; padding: 12px; width: min(460px, 100%); max-height: 100%; overflow: auto; }
+  .chooser-card h3 { font: 600 12px var(--f-mono); margin-bottom: 2px; overflow-wrap: anywhere; }
+  .opt { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 3px; border: 1px solid transparent; align-items: baseline; }
+  .opt.sel { border-color: var(--exit); background: var(--panel-2); }
+  .opt .k { font: 600 11px var(--f-mono); color: var(--ink-3); }
+  .opt .nm { font: 600 12px var(--f-mono); overflow-wrap: anywhere; }
+  .opt .why { display: block; font: 400 12px var(--f-body); color: var(--ink-2); }
+  .opt .q { color: var(--quest); font: 600 10px var(--f-mono); }
+
+  .prompt { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); padding: 7px 10px; display: flex; gap: 10px; align-items: baseline; min-height: 36px; width: 100%; }
+  .prompt.act { border-color: var(--exit); }
+  .prompt .t { min-width: 0; font-size: 13px; color: var(--ink-2); }
+  .prompt.act .t { color: var(--ink); }
+  .prompt b { font: 600 12px var(--f-mono); }
+  .log { height: 104px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px; font: 400 11.5px/1.6 var(--f-mono); color: var(--ink-3); background: #0d0f17; flex: none; }
+  .log p:nth-last-child(-n+2) { color: var(--ink-2); } .log p:last-child { color: var(--ink); }
+  .log .find { color: var(--secret); } .log p.find:last-child { color: var(--secret); }
+  .log .bad { color: var(--breach); } .log .q { color: var(--quest); }
+
+  /* right column */
+  .title { font: 600 17px/1.25 var(--f-body); }
+  .rid { font: 400 11px var(--f-mono); color: var(--ink-3); overflow-wrap: anywhere; margin: 2px 0 6px; }
+  .tags { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0; }
+  .tag { font: 600 9.5px var(--f-mono); letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 2px; color: var(--ink-2); }
+  .tag.tomb { color: var(--bone); border-color: var(--bone); } .tag.hazard { color: var(--hazard); border-color: var(--hazard); }
+  .tag.secret { color: var(--secret); border-color: var(--secret); } .tag.breach { color: var(--breach); border-color: var(--breach); }
+  .tag.port { color: var(--port); border-color: var(--port); } .tag.q { color: var(--quest); border-color: var(--quest); }
+  .sub { font: 600 10px var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 10px 0 3px; }
+  .rows { display: grid; gap: 1px; }
+  .row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; padding: 3px 4px; border-radius: 2px; width: 100%; font: 400 11.5px var(--f-mono); color: var(--ink); }
+  .row:hover:not(:disabled) { background: var(--panel-2); }
+  .row:disabled { cursor: default; color: var(--ink-3); }
+  .row .g { font-weight: 600; text-align: center; color: var(--exit); }
+  .row .g.port { color: var(--port); } .row .g.breach { color: var(--breach); } .row .g.gate { color: var(--quest); }
+  .row .nm { overflow-wrap: anywhere; } .row .nm small { color: var(--ink-3); font-size: 10.5px; }
+  .row .n { color: var(--ink-3); font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .row.dusty .nm, .row.dusty .g { opacity: .55; }
+  .row.glow { box-shadow: inset 2px 0 0 var(--quest); }
+  .meth { font: 600 9.5px var(--f-mono); color: var(--ink-2); }
+  .sig { font: 400 11.5px/1.5 var(--f-mono); color: var(--ink); background: #0d0f17; border: 1px solid var(--line); border-radius: 3px; padding: 6px 8px; overflow-wrap: anywhere; margin: 6px 0; }
+  .facts { font-size: 12.5px; color: var(--ink-2); display: grid; gap: 2px; }
+  .facts b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .facts .bad { color: var(--hazard); }
+  .code { display: grid; grid-template-columns: auto minmax(0, 1fr); background: #0d0f17; border: 1px solid var(--line); border-radius: 3px; overflow: auto; max-height: 300px; margin-top: 4px; }
+  .code pre { margin: 0; padding: 8px 10px; font: 400 11px/1.55 var(--f-mono); tab-size: 4; }
+  .code .ln { color: var(--ink-3); text-align: right; user-select: none; border-right: 1px solid var(--line); padding-right: 8px; position: sticky; left: 0; background: #0d0f17; }
+  .tk-k { color: #d7a6ff; } .tk-s { color: #b9d48a; } .tk-c { color: var(--ink-3); } .tk-d { color: var(--port); } .tk-n { color: #f0b98a; }
+  .note { font: 400 11px var(--f-mono); color: var(--ink-3); }
+
+  /* overlays */
+  .sheet { position: fixed; inset: 0; z-index: 20; background: rgb(10 11 17 / .82); display: flex; align-items: flex-start; justify-content: center; overflow: auto;
+           padding-block: 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .sheet-card { background: var(--panel); border: 1px solid var(--line-2); border-radius: 4px; padding: 18px 20px; width: min(980px, 100%); }
+  .sheet-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+  .sheet-card header h2 { font: 400 28px/1 var(--f-display); }
+  .legend { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 7px 12px; align-items: baseline; font-size: 13px; }
+  .legend .gl { font: 600 15px var(--f-mono); text-align: center; color: var(--exit); }
+  .legend b { font-weight: 600; }
+  .jr { display: grid; gap: 10px; }
+  .jr article { border-left: 2px solid var(--line-2); padding: 2px 0 2px 12px; }
+  .jr article.breach { border-color: var(--breach); } .jr article.secret { border-color: var(--secret); } .jr article.tomb { border-color: var(--bone); }
+  .jr article.hazard { border-color: var(--hazard); } .jr article.dormant { border-color: var(--ink-2); } .jr article.unk { border-left-style: dashed; color: var(--ink-3); }
+  .jr h3 { font: 600 12px var(--f-mono); } .jr p { font-size: 13px; color: var(--ink-2); }
+  .two { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; }
+
+  @media (max-width: 1180px) { main { grid-template-columns: 240px minmax(0, 1fr) 320px; } }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    #app { height: auto; min-height: 100%; }
+    main { grid-template-columns: minmax(0, 1fr); }
+    .col.centre { order: -1; }
+    .stage { flex: none; height: 400px; }
+    .prog { margin-left: 0; gap: 10px; }
+    .hud h1 { font-size: 26px; }
+    .two { grid-template-columns: minmax(0, 1fr); }
+    .scroll { overflow: visible; }
+    .col .grow, .col #room { flex: none !important; max-height: none !important; }
+  }
+  @media (max-width: 900px), (pointer: coarse) { .pad { display: grid; } .use { display: block; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="hud">
+    <h1>Observer Depths</h1>
+    <div class="where"><span class="depth" id="hud-depth"></span><span class="room" id="hud-room"></span></div>
+    <div class="prog" id="hud-prog"></div>
+    <div class="btns">
+      <button class="btn" id="b-map" type="button">Map <kbd>M</kbd></button>
+      <button class="btn" id="b-journal" type="button">Journal <kbd>J</kbd></button>
+      <button class="btn" id="b-legend" type="button">How to read it <kbd>H</kbd></button>
+      <span id="newrun"><button class="btn" id="b-new" type="button">New run</button></span>
+    </div>
+  </header>
+  <main>
+    <div class="col left">
+      <section class="card"><h2>Cross-section</h2><div class="xmap" id="map"></div></section>
+      <section class="card grow scroll" id="quest"></section>
+    </div>
+    <div class="col centre">
+      <div class="stage" id="stage" tabindex="0" aria-label="The dungeon. WASD or arrow keys move, E uses an exit.">
+        <canvas id="cv"></canvas>
+        <div class="veil" id="veil"><div class="veil-card">
+          <h2>Walk the codebase</h2>
+          <p>Rooms are modules, stairs are imports, and the dark is what you have not read yet.</p>
+          <button class="go" id="start" type="button">Click to start</button>
+          <p class="mono small"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows move &nbsp; <kbd>E</kbd> use &nbsp; <kbd>M</kbd> map &nbsp; <kbd>J</kbd> journal</p>
+        </div></div>
+        <div class="lost" id="lost" hidden>Paused. Click the dungeon to move again.</div>
+        <div class="chooser" id="chooser" hidden></div>
+        <button class="use" id="use" type="button" aria-label="Use (E)">E</button>
+        <div class="pad" id="pad">
+          <button class="u" data-dir="0,-1" type="button" aria-label="Up">&#8593;</button>
+          <button class="l" data-dir="-1,0" type="button" aria-label="Left">&#8592;</button>
+          <button class="d" data-dir="0,1" type="button" aria-label="Down">&#8595;</button>
+          <button class="r" data-dir="1,0" type="button" aria-label="Right">&#8594;</button>
+        </div>
+      </div>
+      <button class="prompt" id="prompt" type="button"></button>
+      <div class="log" id="log" aria-live="polite"></div>
+    </div>
+    <div class="col right">
+      <section class="card scroll" id="room" style="flex:0 1 auto;max-height:52%"></section>
+      <section class="card grow scroll" id="inspector"></section>
+    </div>
+  </main>
+  <footer class="note">Mock. Real data from relay @<span id="sha"></span>. Summaries are hand-written stand-ins for LLM labels.</footer>
+</div>
+<div class="sheet" id="sheet" hidden></div>
+<script src="data.js"></script>
+<script>
+(() => {
+'use strict';
+const D = window.OBSERVER_DATA;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+if (!D) { $('#app').innerHTML = '<p class="fatal">data.js did not load. Keep it in the same folder as this file.</p>'; return; }
+
+/* ---------- the graph, as rooms ---------- */
+const PKG = D.meta.package + '.';
+const byId = new Map(D.nodes.map(n => [n.id, n]));
+const kids = new Map();
+for (const n of D.nodes) { if (!kids.has(n.parent)) kids.set(n.parent, []); kids.get(n.parent).push(n); }
+const rank = new Map(D.layers.map(l => [l.module, l.rank]));
+const short = id => id.startsWith('route:') ? id.slice(6) : id.startsWith(PKG) ? id.slice(PKG.length) : id;
+const roomOf = id => { let n = byId.get(id); while (n && n.kind !== 'module' && n.kind !== 'group') n = byId.get(n.parent); return n ? n.id : null; };
+const local = id => { const r = roomOf(id); return r && id.startsWith(r + '.') ? id.slice(r.length + 1).replace(/\.<locals>/g, '') : short(id); };
+const byLine = (a, b) => (a.line_start || 0) - (b.line_start || 0);
+const isCode = n => n.kind === 'function' || n.kind === 'class';
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const testRequests = Number((D.producers.find(p => p.source === 'synthetic')?.info.match(/requests=(\d+)/) || [])[1] || 0);
+
+const rooms = new Map();
+for (const n of D.nodes) {
+  if (n.kind !== 'module' && n.kind !== 'group') continue;
+  // Depth is the contract rank. The routes group and modules outside the contract sit on the surface.
+  rooms.set(n.id, { id: n.id, node: n, isGate: n.kind === 'group', depth: rank.get(n.layer) ?? 0,
+    wing: n.kind === 'group' ? '@gate' : (n.layer ?? '@outside'), exits: [], dependents: [], objects: [], words: [], tiles: new Map() });
+}
+const GATE = [...rooms.values()].find(r => r.isGate);
+const maxDepth = Math.max(...[...rooms.values()].map(r => r.depth));
+
+const pairs = new Map();
+const pairOf = (a, b) => { const k = a + '>' + b; if (!pairs.has(k)) pairs.set(k, { a, b, imp: false, line: null, violation: null, test: 0, live: 0, stat: 0, ports: new Set() }); return pairs.get(k); };
+const routeHandler = new Map();
+for (const e of D.edges) {
+  const a = roomOf(e.src), b = roomOf(e.dst);
+  if (e.kind === 'route') routeHandler.set(e.src.slice(6), e);
+  if (!a || !b || a === b) continue;
+  if (e.kind === 'import') { const p = pairOf(a, b); p.imp = true; p.line = e.line; p.violation = e.violation; }
+  else if (e.kind === 'call') {
+    const p = pairOf(a, b);
+    p.test += e.synthetic['*']?.count || 0; p.live += e.live['*']?.count || 0; p.stat += e.static || 0;
+    if (e.via_port) p.ports.add(short(e.via_port).split('.').slice(-2, -1)[0]);
+  }
+}
+for (const p of pairs.values()) {
+  const A = rooms.get(p.a), B = rooms.get(p.b);
+  if (!A || !B || A.isGate) continue;
+  if (!p.imp && !(p.test > 0 || p.stat > 0)) continue;       // live-only span pairings are not exits
+  let type;
+  if (p.violation) type = 'breach';
+  else if (!p.imp && p.ports.size) type = 'port';
+  else type = B.depth > A.depth ? 'stairs' : B.depth === A.depth ? 'door' : 'ladder';
+  const exit = { type, from: A.id, to: B.id, p, dusty: p.imp && !p.test, injected: !p.imp && type !== 'port' };
+  A.exits.push(exit); B.dependents.push({ from: A.id, exit });
+}
+for (const route of D.routes) {
+  const e = routeHandler.get(route); if (!e) continue;
+  const exit = { type: 'gate', from: GATE.id, to: roomOf(e.dst), route, handler: e.dst,
+    requests: e.synthetic[route]?.count || 0, live: e.live[route]?.count || 0 };
+  GATE.exits.push(exit);
+  const B = rooms.get(exit.to); if (!B.dependents.some(d => d.from === GATE.id)) B.dependents.push({ from: GATE.id, exit });
+}
+for (const r of rooms.values()) if (!r.isGate && r.dependents.length) r.exits.push({ type: 'up', from: r.id, to: null });
+
+/* ---------- flags and the discoveries catalogue ---------- */
+const neverRan = new Map(D.findings.never_ran.map(f => [f.id, f]));
+const secretsBySrc = new Map();
+for (const s of D.findings.runtime_only) { if (!secretsBySrc.has(s.src)) secretsBySrc.set(s.src, []); secretsBySrc.get(s.src).push(s.dst); }
+function flagsOf(id) {
+  const n = byId.get(id), f = neverRan.get(id), live = n.stats.live?.['*'];
+  const dormant = !!f && rank.get(n.layer) === 0;
+  return { dormant, tomb: !!f && !dormant, hazard: !!live && live.calls >= 20 && live.errors / live.calls >= .25,
+    protocol: !!n.is_protocol || !!byId.get(n.parent)?.is_protocol, wrapper: !!n.is_wrapper };
+}
+const CATALOG = [];
+for (const v of D.findings.violations) CATALOG.push({ key: `breach:${v.src}>${v.dst}`, kind: 'breach', title: 'The breach', room: v.src,
+  text: `${v.src} imports ${v.dst} at line ${v.line}. The contract "${v.contract}" forbids it: ${byId.get(v.src).layer} sits below ${byId.get(v.dst).layer}, and imports may only lead down.` });
+for (const s of D.findings.runtime_only) CATALOG.push({ key: `secret:${s.src}>${s.dst}`, kind: 'secret', title: 'Secret passage', room: roomOf(s.src),
+  text: `${short(s.src)} called ${local(s.dst)} in the test traces, but static analysis found no such call. The call is dispatched dynamically, so only a trace shows it.` });
+for (const n of D.nodes) {
+  if (!isCode(n) || !rooms.has(roomOf(n.id))) continue;
+  const f = flagsOf(n.id), nr = neverRan.get(n.id), live = n.stats.live?.['*'];
+  if (f.tomb) CATALOG.push({ key: `tomb:${n.id}`, kind: 'tomb', title: 'Tomb', room: roomOf(n.id),
+    text: `${short(n.id)} never ran in ${testRequests} test requests, ${nr.no_static_caller ? 'and nothing in the package calls it.' : 'and its only callers never ran either.'}` });
+  if (f.dormant) CATALOG.push({ key: `dormant:${n.id}`, kind: 'dormant', title: 'Dormant machinery', room: roomOf(n.id),
+    text: `${short(n.id)} belongs to the start-up path in the composition root. No test starts the app that way, so it never ran. Not dead, just not exercised.` });
+  if (f.hazard) CATALOG.push({ key: `hazard:${n.id}`, kind: 'hazard', title: 'Hazard', room: roomOf(n.id),
+    text: `${short(n.id)} failed ${live.errors} of ${live.calls} live calls (${Math.round(100 * live.errors / live.calls)}%), p95 ${live.p95_ms?.toFixed(0)} ms.` });
+}
+const KIND_HINT = { breach: 'an import the contract forbids', secret: 'a call only the traces saw', tomb: 'code nothing reaches', dormant: 'start-up code no test runs', hazard: 'a function that fails often in live traffic' };
+
+/* ---------- room geometry ---------- */
+const CAP = 27;
+const SIDE = { gate: 'b', stairs: 'b', door: 'e', up: 't', ladder: 't', port: 't', breach: 't' };
+const TOP_ORDER = { up: 0, ladder: 1, port: 2, breach: 3 };
+function buildRoom(r) {
+  const flat = n => [n, ...(kids.get(n.id) || []).filter(isCode).sort(byLine).flatMap(flat)];
+  const words = (kids.get(r.id) || []).filter(isCode).sort(byLine).map(flat);
+  const wrap = Math.max(13, ...words.map(w => w.length));
+  const lines = []; let cur = [], len = 0;
+  for (const w of words) {
+    const add = (len ? 1 : 0) + w.length;
+    if (len && len + add > wrap) { lines.push(cur); cur = []; len = 0; }
+    cur.push(w); len += (len ? 1 : 0) + w.length;
+  }
+  if (cur.length) lines.push(cur);
+  const lineLen = l => l.reduce((s, w) => s + w.length, 0) + l.length - 1;
+  const contentW = Math.max(0, ...lines.map(lineLen));
+  const side = s => r.exits.filter(e => SIDE[e.type] === s);
+  const bottom = side('b').sort((a, b) => a.type === 'gate' ? 0 : (rooms.get(a.to).depth - rooms.get(b.to).depth) || a.to.localeCompare(b.to));
+  const top = side('t').sort((a, b) => (TOP_ORDER[a.type] - TOP_ORDER[b.type]) || String(a.to).localeCompare(String(b.to)));
+  const east = side('e').sort((a, b) => a.to.localeCompare(b.to));
+  const span = n => n ? (2 * n - 1 <= CAP ? 2 * n - 1 : n) : 0;
+  const W = r.W = Math.max(7, contentW + 2, span(bottom.length), span(top.length));
+  const H = r.H = Math.max(3, 2 * lines.length + 1, east.length ? 2 * east.length - 1 : 0);
+  lines.forEach((line, i) => {
+    let x = 1; const y = 1 + 2 * i;
+    for (const w of line) {
+      r.words.push({ x0: x, x1: x + w.length - 1, y, head: w[0], n: w.length });
+      for (const n of w) { const o = { id: n.id, node: n, x, y, f: flagsOf(n.id) }; r.objects.push(o); r.tiles.set(x + ',' + y, { t: 'obj', o }); x++; }
+      x++;
+    }
+  });
+  const place = (list, total, at) => {
+    const sp = 2 * list.length - 1 <= total ? 2 : 1, start = Math.floor((total - ((list.length - 1) * sp + 1)) / 2);
+    list.forEach((e, i) => { [e.x, e.y] = at(start + i * sp); r.tiles.set(e.x + ',' + e.y, { t: 'exit', e }); });
+  };
+  place(bottom, W, x => [x, H]); place(top, W, x => [x, -1]); place(east, H, y => [W, y]);
+  r.up = r.exits.find(e => e.type === 'up') || null;
+}
+for (const r of rooms.values()) buildRoom(r);
+const objOf = new Map(); for (const r of rooms.values()) for (const o of r.objects) objOf.set(o.id, { r, o });
+const totalObjects = objOf.size, totalRooms = [...rooms.values()].filter(r => !r.isGate).length;
+
+/* floors: wings side by side, rooms shelf-packed inside a wing */
+const wingOrder = ['@gate', ...D.layers.map(l => l.module), '@outside'];
+const stoneIndex = w => w === '@gate' ? 0 : w === '@outside' ? 6 : 1 + (D.layers.findIndex(l => l.module === w) % 5);
+const floors = [];
+for (let d = 0; d <= maxDepth; d++) {
+  const fl = { depth: d, wings: [], rifts: [] }; let wx = 0;
+  for (const key of wingOrder) {
+    const rs = [...rooms.values()].filter(r => r.depth === d && r.wing === key).sort((a, b) => a.id.localeCompare(b.id));
+    if (!rs.length) continue;
+    let x = 0, y = 0, rowH = 0, maxX = 0;
+    for (const r of rs) {
+      const w = r.W + 2, h = r.H + 2;
+      if (x > 0 && x + w > 50) { x = 0; y += rowH + 4; rowH = 0; }
+      r.fx = wx + x + 1; r.fy = y + 1; x += w + 3; rowH = Math.max(rowH, h); maxX = Math.max(maxX, x - 3);
+    }
+    const prev = fl.wings[fl.wings.length - 1];
+    if (prev && !prev.key.startsWith('@') && !key.startsWith('@')) {
+      const crosses = [...pairs.values()].some(p => { const A = rooms.get(p.a), B = rooms.get(p.b); return A && B && A.depth === d && B.depth === d && A.wing !== B.wing && p.imp; });
+      fl.rifts.push({ x: wx - 5, a: prev.key, b: key, sealed: !crosses });
+    }
+    fl.wings.push({ key, rooms: rs, x0: wx, w: maxX }); wx += maxX + 9;
+  }
+  floors.push(fl);
+}
+const depthName = d => d === 0 ? 'Surface' : 'Depth ' + d;
+const depthWings = d => floors[d].wings.filter(w => !w.key.startsWith('@')).map(w => w.key).join(' | ') || 'outside the contract';
+const wingLabel = k => k === '@gate' ? 'the Gate' : k === '@outside' ? 'outside the contract' : k;
+
+/* ---------- quests ---------- */
+const stopsCache = new Map();
+function questStops(route) {
+  if (stopsCache.has(route)) return stopsCache.get(route);
+  const stops = []; let skip = null, hidden = 0;
+  for (const s of D.paths[route] || []) {
+    if (skip !== null && s.depth > skip) { hidden++; continue; }
+    skip = null;
+    if (s.kind === 'framework') { skip = s.depth; hidden++; continue; }
+    if (objOf.has(s.id)) stops.push(s);
+  }
+  const res = { stops, hidden, ids: [...new Set(stops.map(s => s.id))] };
+  const rs = stops.map(s => rooms.get(roomOf(s.id)));
+  res.rooms = new Set(rs.map(r => r.id)).size;
+  res.crossings = rs.reduce((n, r, i) => n + (r.depth !== (i ? rs[i - 1].depth : 0) ? 1 : 0), 0);
+  stopsCache.set(route, res); return res;
+}
+const stopCounts = D.routes.map(r => questStops(r).ids.length);
+const shortest = Math.min(...stopCounts), longest = Math.max(...stopCounts);
+
+/* ---------- state ---------- */
+const KEY = 'observer-depths-run-v1';
+let S;
+function fresh() {
+  return { room: GATE.id, x: Math.floor(GATE.W / 2), y: 1, face: [0, 1], visited: new Set(), ghost: new Set(), read: new Set(), found: new Set(),
+    learned: new Set(), quests: {}, quest: null, inspect: null, log: [] };
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ ...S, visited: [...S.visited], ghost: [...S.ghost], read: [...S.read], found: [...S.found], learned: [...S.learned], log: S.log.slice(-40) })); } catch (e) { /* storage is optional */ }
+}
+function load() {
+  try {
+    const j = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (!j || !rooms.has(j.room)) return null;
+    const s = { ...fresh(), ...j };
+    for (const k of ['visited', 'ghost', 'read', 'found', 'learned']) s[k] = new Set(j[k] || []);
+    return s;
+  } catch (e) { return null; }
+}
+const cur = () => rooms.get(S.room);
+let started = false, chooser = null, sheet = null, ctxExit = null, hint = null, walk = null;
+let snap = true, fadeAt = -1e9;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function say(text, cls) {
+  S.log.push({ t: text, c: cls || '' }); if (S.log.length > 80) S.log.shift();
+  const el = $('#log'); el.innerHTML = S.log.map(l => `<p class="${l.c}">${esc(l.t)}</p>`).join(''); el.scrollTop = el.scrollHeight;
+}
+function discover(key) {
+  if (S.found.has(key)) return;
+  const c = CATALOG.find(c => c.key === key); if (!c) return;
+  S.found.add(key); say(`${c.title}. ${c.text}`, c.kind === 'breach' ? 'bad' : 'find'); renderHUD();
+}
+
+/* ---------- movement and travel ---------- */
+const passable = (r, x, y) => { const t = r.tiles.get(x + ',' + y); if (t) return t.t === 'exit'; return x >= 0 && y >= 0 && x < r.W && y < r.H; };
+const landBy = (r, e) => e.y < 0 ? { x: e.x, y: 0, face: [0, 1] } : e.y >= r.H ? { x: e.x, y: r.H - 1, face: [0, -1] } : { x: r.W - 1, y: e.y, face: [-1, 0] };
+const landArrive = r => r.up ? landBy(r, r.up) : { x: Math.floor(r.W / 2), y: r.isGate ? 1 : 0, face: [0, 1] };
+
+function enterRoom(r, pos, msg) {
+  const prev = cur(), first = !S.visited.has(r.id) && !r.isGate;
+  S.visited.add(r.id); S.ghost.delete(r.id);
+  for (const e of r.exits) if (e.to && !S.visited.has(e.to)) S.ghost.add(e.to);
+  S.room = r.id; S.x = pos.x; S.y = pos.y; S.face = pos.face || [0, 1]; S.inspect = null; ctxExit = null; walk = null;
+  if (prev && prev.depth !== r.depth) {
+    snap = true; fadeAt = performance.now();
+    const ups = floors[r.depth].wings.flatMap(w => w.rooms.flatMap(x => x.exits.filter(e => e.to && e.p && e.p.imp && rooms.get(e.to).depth < r.depth)));
+    const fact = r.depth === 0 ? 'Daylight. Entry points live up here.' : !ups.length ? 'Nothing on this floor imports upward.'
+      : ups.every(e => e.type === 'ladder') ? 'The only imports that lead up from here go to modules outside the contract.' : 'By the contract, imports on this floor may only lead down.';
+    say(`${r.depth > prev.depth ? 'You descend to' : 'You climb to'} ${depthName(r.depth)} (${depthWings(r.depth)}). ${fact}`);
+  }
+  if (msg) say(msg);
+  if (first) say(`You enter ${r.id}. ${r.node.title || ''}${r.node.title ? '.' : ''} ${plural(r.objects.length, 'object')} to read, ${plural(r.exits.filter(e => e.to).length, 'way')} onward.`);
+  updateHint(); renderAll(); afterMove();
+}
+function useExit(e) {
+  const r = cur();
+  if (e.type === 'up') return openChooser();
+  if (e.type === 'gate' && S.quest !== e.route) { acceptQuest(e.route); const p = landBy(r, e); S.x = p.x; S.y = p.y; S.face = [0, 1]; afterMove(); return; }
+  if (e.type === 'breach') discover(`breach:${e.from}>${e.to}`);
+  const B = rooms.get(e.to);
+  const how = e.type === 'gate' ? `You pass the ${e.route} gate. FastAPI hands the request to ${short(e.handler)}.`
+    : e.type === 'port' ? `You step through a port gate. No import leads here: ${short(e.from)} called this room through ${[...e.p.ports].join(', ')}.`
+    : e.type === 'breach' ? `You climb the broken stair. ${short(e.from)} should not know this room exists.`
+    : e.type === 'ladder' ? `You climb a ladder out of the contract to ${short(e.to)}.`
+    : e.type === 'door' ? `You open the door to ${short(e.to)}.` : null;
+  enterRoom(B, landArrive(B), how);
+}
+function travelBack(dep) {
+  const A = rooms.get(dep.from), here = cur();
+  let e = dep.exit;
+  if (A.isGate) e = GATE.exits.find(x => x.route === S.quest && x.to === here.id) || GATE.exits.find(x => x.to === here.id);
+  const verb = A.isGate ? 'You return to the Gate.' : `You go back to ${short(A.id)}, which ${e.type === 'port' ? 'calls this room through a port' : e.type === 'breach' ? 'imports this room against the contract' : e.injected ? 'calls this room' : 'imports this room'}.`;
+  enterRoom(A, landBy(A, e), verb);
+}
+function fastTravel(id) {
+  const r = rooms.get(id); if (!r || !(S.visited.has(id) || r.isGate) || id === S.room) return;
+  closeSheet(); enterRoom(r, landArrive(r), `You retrace your steps to ${r.isGate ? 'the Gate' : short(id)}.`);
+}
+function step(dx, dy) {
+  if (chooser || sheet) return;
+  const r = cur(), nx = S.x + dx, ny = S.y + dy;
+  S.face = [dx, dy];
+  if (passable(r, nx, ny)) { S.x = nx; S.y = ny; }
+  afterMove();
+}
+function adjObject() {
+  const r = cur();
+  for (const [dx, dy] of [S.face, [0, -1], [0, 1], [-1, 0], [1, 0]]) { const t = r.tiles.get((S.x + dx) + ',' + (S.y + dy)); if (t && t.t === 'obj') return t.o; }
+  return null;
+}
+function nearExit() {
+  const r = cur(), own = r.tiles.get(S.x + ',' + S.y);
+  if (own && own.t === 'exit') return own.e;
+  for (const [dx, dy] of [S.face, [0, -1], [0, 1], [-1, 0], [1, 0]]) { const t = r.tiles.get((S.x + dx) + ',' + (S.y + dy)); if (t && t.t === 'exit') return t.e; }
+  return null;
+}
+function afterMove() {
+  const o = adjObject(); if (o && o.id !== S.inspect) inspect(o.id);
+  const e = nearExit();
+  if (e !== ctxExit) { ctxExit = e; if (e && e.type === 'breach') discover(`breach:${e.from}>${e.to}`); }
+  renderPrompt(); save();
+}
+function inspect(id) {
+  S.inspect = id; S.read.add(id);
+  const f = flagsOf(id);
+  if (f.tomb) discover('tomb:' + id); if (f.dormant) discover('dormant:' + id); if (f.hazard) discover('hazard:' + id);
+  const fresh = (secretsBySrc.get(id) || []).filter(d => !S.found.has(`secret:${id}>${d}`));
+  if (fresh.length) {
+    for (const d of fresh) S.found.add(`secret:${id}>${d}`);
+    say(`${plural(fresh.length, 'secret passage')}. ${local(id)} called ${fresh.map(local).join(', ')} in the test traces, but static analysis found no such call. The dispatch is dynamic, so only a trace shows it.`, 'find');
+  }
+  if (S.quest) {
+    const q = questStops(S.quest), ticked = S.quests[S.quest];
+    if (q.ids.includes(id) && !ticked.includes(id)) {
+      ticked.push(id);
+      if (ticked.length === q.ids.length) {
+        S.learned.add(S.quest);
+        say(`Route learned: ${S.quest}. ${plural(q.ids.length, 'function')} in ${plural(q.rooms, 'room')}, and the request changes floor ${plural(q.crossings, 'time')}.`, 'q');
+      } else say(`Stop ${ticked.length} of ${q.ids.length}: ${local(id)}.`, 'q');
+      updateHint(); renderQuest(); renderRoom();
+    }
+  }
+  renderInspector(); renderHUD();
+}
+function goToObject(id) {
+  const t = objOf.get(id); if (!t) return;
+  if (t.r.id !== S.room) {
+    const here = cur(), fwd = here.exits.find(e => e.to === t.r.id), back = here.dependents.find(d => d.from === t.r.id);
+    if (fwd) useExit(fwd.type === 'gate' && S.quest !== fwd.route ? { ...fwd, type: 'stairs', p: { ports: new Set() } } : fwd);
+    else if (back) travelBack(back); else return;
+    if (S.room !== t.r.id) return;
+  }
+  S.x = t.o.x; S.y = t.o.y + 1; S.face = [0, -1]; afterMove();
+}
+function walkTo(tx, ty) {
+  const r = cur(); let goal = [[tx, ty]];
+  const t = r.tiles.get(tx + ',' + ty);
+  if (t && t.t === 'obj') goal = [[tx, ty + 1], [tx, ty - 1]];
+  const key = (x, y) => x + ',' + y, from = new Map([[key(S.x, S.y), null]]), q = [[S.x, S.y]];
+  let found = null;
+  while (q.length && !found) {
+    const [x, y] = q.shift();
+    if (goal.some(g => g[0] === x && g[1] === y)) { found = [x, y]; break; }
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!from.has(key(nx, ny)) && passable(r, nx, ny)) { from.set(key(nx, ny), [x, y]); q.push([nx, ny]); }
+    }
+  }
+  if (!found) return;
+  const path = []; for (let p = found; p && from.get(key(p[0], p[1])); p = from.get(key(p[0], p[1]))) path.unshift(p);
+  const face = t && t.t === 'obj' ? [0, ty - found[1]] : null;
+  if (reduced) { if (path.length) { const l = path[path.length - 1]; S.x = l[0]; S.y = l[1]; } if (face) S.face = face; afterMove(); return; }
+  const mine = walk = {};
+  const tick = () => {
+    if (walk !== mine) return;
+    const p = path.shift();
+    if (!p) { if (face) S.face = face; walk = null; afterMove(); return; }
+    S.face = [p[0] - S.x, p[1] - S.y]; S.x = p[0]; S.y = p[1]; afterMove(); setTimeout(tick, 45);
+  };
+  tick();
+}
+
+/* ---------- quests: accept and hint ---------- */
+function acceptQuest(route) {
+  const q = questStops(route);
+  S.quest = route; if (!S.quests[route] || S.learned.has(route)) S.quests[route] = [];
+  S.learned.delete(route);
+  say(`Quest: follow ${route}. ${plural(q.ids.length, 'function')} across ${plural(q.rooms, 'room')}. Press E again to go through the gate.`, 'q');
+  updateHint(); renderQuest(); renderRoom(); renderHUD(); save();
+}
+function questNext() {
+  if (!S.quest) return null;
+  const q = questStops(S.quest), ticked = S.quests[S.quest] || [];
+  return q.stops.find(s => !ticked.includes(s.id)) || null;
+}
+function updateHint() {
+  hint = null; const next = questNext(); if (!next) return;
+  const target = roomOf(next.id), here = cur();
+  if (target === here.id) { hint = { obj: next.id }; return; }
+  const prev = new Map([[here.id, null]]), q = [here.id];
+  while (q.length) {
+    const id = q.shift(); if (id === target) break; const r = rooms.get(id);
+    for (const n of [...r.exits.filter(e => e.to).map(e => e.to), ...r.dependents.map(d => d.from)]) if (!prev.has(n)) { prev.set(n, id); q.push(n); }
+  }
+  if (!prev.has(target)) return;
+  let hop = target; while (prev.get(hop) !== here.id) hop = prev.get(hop);
+  const fwd = here.exits.find(e => e.to === hop && (e.type !== 'gate' || e.route === S.quest)) || here.exits.find(e => e.to === hop);
+  hint = fwd ? { exit: fwd } : { exit: here.up, pick: hop };
+}
+
+/* ---------- chooser (the stairwell) ---------- */
+function openChooser() {
+  const r = cur();
+  const opts = r.dependents.map(d => {
+    const A = rooms.get(d.from), e = d.exit;
+    for (const x of [A]) if (!S.visited.has(x.id) && !x.isGate) S.ghost.add(x.id);
+    const why = A.isGate ? `${plural(GATE.exits.filter(x => x.to === r.id).length, 'route')} arrive here`
+      : e.type === 'port' ? `calls in through a port (${[...e.p.ports].join(', ')}), ${e.p.test} calls in tests`
+      : e.type === 'breach' ? `imports this room against the contract, line ${e.p.line}`
+      : `${e.injected ? 'calls this room without importing it' : 'imports this room'}${e.p.test ? `, ${e.p.test} calls in tests` : ', no calls in tests'}`;
+    return { dep: d, name: A.isGate ? 'The Gate' : A.id, why, quest: !!(hint && hint.pick === A.id), depth: A.depth };
+  }).sort((a, b) => a.depth - b.depth || a.name.localeCompare(b.name));
+  chooser = { opts, sel: Math.max(0, opts.findIndex(o => o.quest)) };
+  renderChooser(); renderMap();
+}
+function renderChooser() {
+  const el = $('#chooser'); if (!chooser) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `<div class="chooser-card"><h3>Who uses ${esc(short(S.room))}</h3><p class="small muted" style="margin-bottom:8px">Pick a room to go back to. <kbd>W</kbd><kbd>S</kbd> move, <kbd>E</kbd> go, <kbd>Esc</kbd> stay.</p>` +
+    chooser.opts.map((o, i) => `<button class="opt ${i === chooser.sel ? 'sel' : ''}" data-pick="${i}" type="button"><span class="k">${i < 9 ? i + 1 : ''}</span><span><span class="nm">${esc(o.name)}</span><span class="why">${depthName(o.depth)}. ${esc(o.why)}.</span></span><span class="q">${o.quest ? 'QUEST' : ''}</span></button>`).join('') + '</div>';
+  el.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+}
+function pick(i) { const o = chooser && chooser.opts[i]; if (!o) return; chooser = null; renderChooser(); travelBack(o.dep); }
+
+/* ---------- rendering: panels ---------- */
+const GLYPH = { stairs: '>', door: '+', up: '<', ladder: '^', port: 'O', breach: '<', gate: 'n' };
+const EXIT_NAME = { stairs: 'Stairs down', door: 'Door', up: 'Stairwell', ladder: 'Ladder up', port: 'Port gate', breach: 'Breach', gate: 'Route gate' };
+function signOf(e) {
+  if (e.type === 'up') { const n = cur().dependents.length; return { head: 'Stairwell', text: `${plural(n, 'room')} ${n === 1 ? 'uses' : 'use'} this one.`, act: 'see who' }; }
+  if (e.type === 'gate') {
+    const q = questStops(e.route), on = S.quest === e.route;
+    return { head: e.route, text: `Handled by ${short(e.handler)}. ${e.requests} test requests${e.live ? `, ${e.live} live` : ''}. ${plural(q.ids.length, 'function')} to visit${S.learned.has(e.route) ? ' (learned)' : ''}.`, act: on ? 'go through' : 'follow this request' };
+  }
+  const p = e.p, B = rooms.get(e.to), calls = p.test ? `${p.test} calls in tests${p.live ? `, ${p.live} live` : ''}` : 'no calls crossed in tests';
+  if (e.type === 'breach') return { head: `Breach to ${e.to}`, text: `Imported at line ${p.line}, against the contract "${p.violation}". ${calls[0].toUpperCase() + calls.slice(1)}.`, act: 'climb anyway' };
+  if (e.type === 'port') return { head: `Port gate up to ${e.to}`, text: `No import behind it. ${p.test} calls in tests went through ${[...p.ports].join(', ')}.`, act: 'step through' };
+  const head = e.type === 'stairs' ? `Stairs down to ${e.to}` : e.type === 'door' ? `Door to ${e.to}` : `Ladder up to ${e.to}, outside the contract`;
+  const why = e.injected ? 'No import: called on an injected object.' : p.test ? `Imported${p.line ? ` at line ${p.line}` : ''}.` : 'Imported for types or constants.';
+  return { head, text: `${B.node.title || ''}${B.node.title ? '. ' : ''}${why} ${calls[0].toUpperCase() + calls.slice(1)}.`, act: e.type === 'door' ? 'open' : e.type === 'ladder' ? 'climb' : 'descend' };
+}
+function renderPrompt() {
+  const el = $('#prompt'), e = ctxExit;
+  if (!e) { el.className = 'prompt'; el.disabled = true; el.innerHTML = `<span class="t">${S.inspect && adjObject() ? `Reading <b>${esc(local(S.inspect))}</b>. The inspector on the right has its source.` : 'Walk next to a glyph to read it. Step to an exit and press E.'}</span>`; return; }
+  const s = signOf(e); el.className = 'prompt act'; el.disabled = false;
+  el.innerHTML = `<kbd>E</kbd><span class="t"><b>${esc(s.head)}.</b> ${esc(s.text)} <span class="dim">(${esc(s.act)})</span></span>`;
+}
+function renderHUD() {
+  const r = cur();
+  $('#hud-depth').textContent = depthName(r.depth);
+  $('#hud-room').textContent = r.isGate ? 'the Gate' : short(r.id);
+  const vis = [...S.visited].filter(id => !rooms.get(id).isGate).length;
+  $('#hud-prog').innerHTML = `<div>Rooms <b>${vis}/${totalRooms}</b></div><div>Read <b>${S.read.size}/${totalObjects}</b></div><div>Routes <b>${S.learned.size}/${D.routes.length}</b></div><div>Discoveries <b>${S.found.size}/${CATALOG.length}</b></div>`;
+}
+function exitRow(e, i) {
+  if (e.type === 'up') return `<button class="row ${hint && hint.exit === e ? 'glow' : ''}" data-exit="${i}" type="button"><span class="g">&lt;</span><span class="nm">Stairwell <small>who uses this room</small></span><span class="n">${cur().dependents.length}</span></button>`;
+  const p = e.p, n = p.test ? `${p.test} calls` : 'no calls';
+  return `<button class="row ${e.dusty ? 'dusty' : ''} ${hint && hint.exit === e ? 'glow' : ''}" data-exit="${i}" type="button"><span class="g ${e.type}">${e.type === 'port' ? 'O' : esc(GLYPH[e.type])}</span><span class="nm">${esc(short(e.to))} <small>${EXIT_NAME[e.type].toLowerCase()}${S.visited.has(e.to) ? '' : ', unexplored'}</small></span><span class="n">${n}</span></button>`;
+}
+function renderRoom() {
+  const r = cur(), el = $('#room');
+  if (r.isGate) {
+    el.innerHTML = `<h2>Room <span>${depthName(0)}</span></h2><div class="title">${esc(r.node.title || 'HTTP routes')}</div><div class="rid">${D.routes.length} route gates</div>
+      <p class="small muted">${esc(r.node.summary || '')} Step to a gate and press E to follow its request down. A short one makes a good first quest.</p>
+      <div class="sub">Gates</div><div class="rows">` + r.exits.map((e, i) => {
+        const n = questStops(e.route).ids.length, [m, path] = e.route.split(' ');
+        const state = S.learned.has(e.route) ? 'learned' : S.quest === e.route ? 'active' : n === shortest ? 'short' : n === longest ? 'the long one' : '';
+        return `<button class="row ${hint && hint.exit === e ? 'glow' : ''}" data-exit="${i}" type="button"><span class="g gate meth">${esc(m.slice(0, 3))}</span><span class="nm">${esc(path)} <small>${state}</small></span><span class="n">${n} stops</span></button>`;
+      }).join('') + '</div>';
+    return;
+  }
+  const read = r.objects.filter(o => S.read.has(o.id)).length;
+  const fwd = r.exits.map((e, i) => [e, i]);
+  const sect = (name, types) => { const rows = fwd.filter(([e]) => types.includes(e.type)); return rows.length ? `<div class="sub">${name}</div><div class="rows">${rows.map(([e, i]) => exitRow(e, i)).join('')}</div>` : ''; };
+  el.innerHTML = `<h2>Room <span>${depthName(r.depth)} · ${esc(wingLabel(r.wing))}</span></h2>
+    <div class="title">${esc(r.node.title || short(r.id))}</div><div class="rid">${esc(r.id)} · ${esc(r.node.file || '')}</div>
+    <p class="small muted">${esc(r.node.summary || '')}</p>
+    <p class="small dim" style="margin-top:6px">${read} of ${r.objects.length} objects read.</p>
+    ${sect('Down and across: what this module depends on', ['stairs', 'door'])}${sect('Up: legal and otherwise', ['up', 'ladder', 'port', 'breach'])}`;
+}
+function renderQuest() {
+  const el = $('#quest');
+  if (!S.quest) {
+    el.innerHTML = `<h2>Quest</h2><p class="small muted">None yet. A quest is one HTTP route: you visit every function its test requests ran, in call order.</p>
+      <p class="small dim" style="margin-top:6px">${S.learned.size ? `${plural(S.learned.size, 'route')} learned so far.` : 'Take one at the Gate.'}</p>`;
+    return;
+  }
+  const q = questStops(S.quest), ticked = S.quests[S.quest] || [], next = questNext(), done = !next;
+  let nextSeen = false;
+  el.innerHTML = `<h2>Quest <span>${ticked.length}/${q.ids.length}</span></h2><div class="quest-h">${esc(S.quest)}</div>
+    <div class="meter"><i style="width:${100 * ticked.length / q.ids.length}%"></i></div>
+    ${done ? `<p class="small" style="color:var(--quest)">Route learned. ${plural(q.rooms, 'room')}, ${plural(q.crossings, 'floor change')}.</p>` : `<p class="small muted">Next: read <b>${esc(local(next.id))}</b> in ${esc(short(roomOf(next.id)))}. The glowing exit leads that way.</p>`}
+    <ol class="stops" style="margin-top:8px">` + q.stops.map(s => {
+      const isDone = ticked.includes(s.id), isNext = !isDone && !nextSeen && next && s.id === next.id; if (isNext) nextSeen = true;
+      return `<li class="${isDone ? 'done' : isNext ? 'next' : ''}" style="padding-left:${Math.min(s.depth, 6) * 6}px" title="${esc(s.id)}"><span><i>${esc(local(s.id))}</i><small>${esc(short(roomOf(s.id)))}${s.via_port ? ' · via port' : ''}${s.repeat ? ' · again' : ''}</small></span></li>`;
+    }).join('') + `</ol><p class="small dim" style="margin-top:8px">${q.hidden} framework steps (middleware, Depends) are left out.</p>
+    <p style="margin-top:8px"><button class="btn" id="abandon" type="button">${done ? 'Clear' : 'Abandon quest'}</button></p>`;
+}
+
+/* inspector */
+const PY = /(#.*$)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(@[\w.]+)|\b(def|class|return|if|else|elif|for|in|not|and|or|is|None|True|False|raise|try|except|as|from|import|with|while|async|await|lambda|pass|continue|break|yield|self)\b|\b(\d[\d_.]*)\b/gm;
+function highlight(code) {
+  let out = '', last = 0;
+  code.replace(PY, (m, c, s, d, k, n, i) => { out += esc(code.slice(last, i)) + `<span class="tk-${c ? 'c' : s ? 's' : d ? 'd' : k ? 'k' : 'n'}">${esc(m)}</span>`; last = i + m.length; return m; });
+  return out + esc(code.slice(last));
+}
+function sourceOf(n) {
+  const text = D.sources[n.file]; if (!text || !n.line_start) return null;
+  const all = text.split('\n'); let a = n.line_start - 1;
+  while (a > 0 && all[a - 1].trim().startsWith('@')) a--;
+  const lines = all.slice(a, n.line_end);
+  let i = n.line_start - 1 - a, sig = '';
+  for (; i < lines.length; i++) { sig += ' ' + lines[i].trim(); if (lines[i].trimEnd().endsWith(':')) break; }
+  let doc = ''; const body = lines.slice(i + 1).join('\n').trimStart();
+  const m = body.match(/^(?:"""([\s\S]*?)"""|'''([\s\S]*?)''')/); if (m) doc = (m[1] || m[2]).replace(/\s+/g, ' ').trim();
+  return { first: a + 1, lines, sig: sig.trim().replace(/:$/, '').replace(/\(\s+/g, '(').replace(/,\s*\)/g, ')'), doc };
+}
+function viaLabel(targetRoom) {
+  const here = cur(); if (targetRoom === here.id) return { text: 'here', ok: true };
+  const fwd = here.exits.find(e => e.to === targetRoom); if (fwd) return { text: EXIT_NAME[fwd.type].toLowerCase(), ok: true };
+  if (here.dependents.some(d => d.from === targetRoom)) return { text: 'stairwell', ok: true };
+  return { text: 'no direct way', ok: false };
+}
+function renderInspector() {
+  const el = $('#inspector'), id = S.inspect;
+  if (!id) { el.innerHTML = `<h2>Inspector</h2><p class="small muted">Stand next to an object to read it. <span class="mono">C</span> is a class, <span class="mono">P</span> a Protocol, <span class="mono">&fnof;</span> a function or method.</p>`; return; }
+  const n = byId.get(id), f = flagsOf(id), src = sourceOf(n), t = n.stats.synthetic?.['*'], live = n.stats.live?.['*'];
+  const tags = [`<span class="tag">${f.protocol ? (n.kind === 'class' ? 'protocol' : 'port method') : n.kind === 'class' ? 'class' : byId.get(n.parent)?.kind === 'class' ? 'method' : 'function'}</span>`];
+  if (f.tomb) tags.push('<span class="tag tomb">tomb</span>'); if (f.dormant) tags.push('<span class="tag">dormant</span>');
+  if (f.hazard) tags.push('<span class="tag hazard">hazard</span>'); if (f.wrapper) tags.push('<span class="tag">wrapper</span>');
+  if (secretsBySrc.has(id)) tags.push('<span class="tag secret">secret passages</span>');
+  if (S.quest && questStops(S.quest).ids.includes(id)) tags.push('<span class="tag q">quest stop</span>');
+  const facts = [];
+  const nm = (kids.get(id) || []).filter(isCode).length;
+  if (n.kind === 'class') facts.push(`<div>${nm ? `<b>${nm}</b> ${nm === 1 ? 'method' : 'methods'}, in the row to its right.` : 'No methods of its own.'} ${f.protocol ? 'A port: adapters implement it, services call it.' : ''}</div>`);
+  else if (f.protocol) facts.push('<div>A signature only. At run time the adapter that implements it runs instead.</div>');
+  else facts.push(t ? `<div>Ran <b>${t.calls}</b> times in tests${t.errors ? `, raised <b class="bad">${t.errors}</b>` : ''}.</div>` : `<div class="bad">Never ran in ${testRequests} test requests.</div>`);
+  if (live) facts.push(`<div>Live: <b>${live.calls}</b> calls, <b class="${live.errors / live.calls >= .25 ? 'bad' : ''}">${(100 * live.errors / live.calls).toFixed(live.errors ? 1 : 0)}%</b> errors, p95 <b>${live.p95_ms == null ? '–' : live.p95_ms.toFixed(1) + ' ms'}</b>.</div>`);
+  else if (n.kind === 'function' && !f.protocol) facts.push('<div class="dim">No live spans for this function.</div>');
+  const link = (other, e, extra) => {
+    const v = viaLabel(roomOf(other)), cnt = e.synthetic?.['*']?.count;
+    const st = e.status === 'static_only' ? ' · never ran' : e.status === 'runtime_only' ? ' · traces only' : '';
+    return `<button class="row" data-go="${esc(other)}" type="button" ${v.ok ? '' : 'disabled'}><span class="g">${v.text === 'here' ? '·' : '›'}</span><span class="nm">${esc(local(other))} <small>${esc(roomOf(other) === S.room ? 'here' : short(roomOf(other)) + ' · ' + v.text)}${st}${extra || ''}</small></span><span class="n">${cnt ? cnt + '×' : ''}</span></button>`;
+  };
+  const direct = e => e.kind === 'call' && (e.static || e.synthetic['*']);      // live-only rows pair spans, not calls
+  const out = D.edges.filter(e => e.src === id && direct(e) && objOf.has(e.dst));
+  const inc = D.edges.filter(e => e.dst === id && direct(e) && objOf.has(e.src));
+  const viaRoute = D.edges.filter(e => e.dst === id && e.kind === 'route'), fw = D.edges.filter(e => e.dst === id && e.kind === 'framework');
+  const impl = D.edges.filter(e => e.kind === 'implements' && (e.src === id || e.dst === id));
+  let h = `<h2>Inspector <span>${esc(short(roomOf(id)))}</span></h2><div class="title mono" style="font-size:14px">${esc(local(id))}</div><div class="rid">${esc(id)}</div><div class="tags">${tags.join('')}</div>`;
+  if (src) h += `<div class="sig">${esc(src.sig)}</div>`;
+  if (src && src.doc) h += `<p class="small" style="margin-bottom:6px">${esc(src.doc)}</p>`;
+  h += `<div class="facts">${facts.join('')}</div>`;
+  if (impl.length) h += `<div class="sub">${impl[0].src === id ? 'Implements port' : 'Implemented by'}</div><div class="rows">${impl.map(e => link(e.src === id ? e.dst : e.src, {})).join('')}</div>`;
+  if (out.length) h += `<div class="sub">Calls</div><div class="rows">${out.map(e => link(e.dst, e, e.via_port ? ' · via port' : '')).join('')}</div>`;
+  if (inc.length || viaRoute.length || fw.length) {
+    h += `<div class="sub">Called by</div><div class="rows">${inc.map(e => link(e.src, e)).join('')}`;
+    for (const e of viaRoute) h += `<div class="row"><span class="g gate">n</span><span class="nm">${esc(e.src.slice(6))} <small>route gate</small></span><span class="n">${e.synthetic['*']?.count || 0}×</span></div>`;
+    if (fw.length) h += `<div class="row"><span class="g">·</span><span class="nm">the framework <small>on ${plural(fw.length, 'route')}, not through a call in this package</small></span><span class="n"></span></div>`;
+    h += '</div>';
+  }
+  if (src) h += `<div class="sub">Source · ${esc(n.file)}</div><div class="code" tabindex="0"><pre class="ln">${src.lines.map((_, i) => src.first + i).join('\n')}</pre><pre>${highlight(src.lines.join('\n'))}</pre></div>`;
+  el.innerHTML = h; el.scrollTop = 0;
+}
+
+/* cross-section map */
+function mapHTML(big) {
+  let h = '';
+  for (const fl of floors) {
+    h += `<div class="band"><div class="band-h">${depthName(fl.depth)}</div><div class="wings">`;
+    for (const w of fl.wings) {
+      const known = w.rooms.some(r => S.visited.has(r.id) || S.ghost.has(r.id) || r.isGate);
+      h += `<div class="wing" style="--st:var(--stone-${stoneIndex(w.key)});flex-grow:${w.rooms.length}"><div class="wing-h">${known ? esc(wingLabel(w.key)) : 'unexplored'}</div><div class="cells">`;
+      for (const r of w.rooms) {
+        const st = r.id === S.room ? 'here' : (S.visited.has(r.id) || r.isGate) ? 'seen' : S.ghost.has(r.id) ? 'ghost' : 'fog';
+        const last = r.id.split('.').pop();
+        const name = r.isGate ? 'Gate' : big ? short(r.id) : last.length > 11 ? '…' + last.slice(-10) : last;
+        h += `<button class="cell ${st}" data-room="${esc(r.id)}" type="button" ${st === 'seen' ? '' : 'tabindex="-1"'} title="${st === 'fog' ? 'Not discovered' : esc(r.id) + (st === 'ghost' ? ' (seen on a sign, not visited)' : '')}">${st === 'fog' ? '' : esc(name) + (big && st !== 'ghost' && r.node.title ? `<small>${esc(r.node.title)}</small>` : '')}</button>`;
+      }
+      h += '</div></div>';
+    }
+    h += '</div></div>';
+  }
+  return h + '<svg aria-hidden="true"></svg>';
+}
+function drawLinks(root) {
+  const svg = root.querySelector('svg'), box = root.getBoundingClientRect(); if (!box.width) return;
+  const cells = new Map([...root.querySelectorAll('.cell')].map(c => [c.dataset.room, c.getBoundingClientRect()]));
+  let h = ''; const seen = new Set();
+  for (const id of [...S.visited, GATE.id]) {
+    const A = rooms.get(id), a = cells.get(id); if (!a) continue;
+    for (const e of A.exits) {
+      if (!e.to || seen.has(id + '>' + e.to)) continue; seen.add(id + '>' + e.to);
+      const b = cells.get(e.to); if (!b) continue;
+      const ax = a.left + a.width / 2 - box.left, bx = b.left + b.width / 2 - box.left;
+      let d;
+      if (b.top > a.bottom - 1) { const y1 = a.bottom - box.top, y2 = b.top - box.top, m = (y1 + y2) / 2; d = `M${ax},${y1}C${ax},${m} ${bx},${m} ${bx},${y2}`; }
+      else if (b.bottom < a.top + 1) { const y1 = a.top - box.top, y2 = b.bottom - box.top, m = (y1 + y2) / 2; d = `M${ax},${y1}C${ax},${m} ${bx},${m} ${bx},${y2}`; }
+      else { const y = a.top + a.height / 2 - box.top, x1 = bx > ax ? a.right - box.left : a.left - box.left, x2 = bx > ax ? b.left - box.left : b.right - box.left; d = `M${x1},${y}L${x2},${b.top + b.height / 2 - box.top}`; }
+      h += `<path class="lk ${e.type} ${id === S.room ? 'cur' : ''}" d="${d}"/>`;
+    }
+  }
+  svg.innerHTML = h;
+}
+function renderMap() {
+  const el = $('#map'); el.innerHTML = mapHTML(false); drawLinks(el);
+  if (sheet === 'map') { const b = $('#bigmap'); if (b) { b.innerHTML = mapHTML(true); drawLinks(b); } }
+}
+function renderAll() { renderHUD(); renderRoom(); renderQuest(); renderInspector(); renderMap(); renderPrompt(); }
+
+/* sheets: big map, journal, legend */
+function openSheet(kind) {
+  if (sheet === kind) return closeSheet();
+  sheet = kind; const el = $('#sheet'); el.hidden = false;
+  const head = t => `<header><h2>${t}</h2><button class="btn" data-close type="button">Close <kbd>Esc</kbd></button></header>`;
+  if (kind === 'map') {
+    el.innerHTML = `<div class="sheet-card">${head('The cross-section')}<p class="small muted" style="margin-bottom:12px">Floors are contract layers, top to bottom. Solid rooms you have walked, dashed ones you have only read on a sign, hatched ones are still dark. Click a room you have walked to go back there.</p>
+      <div class="xmap big" id="bigmap"></div><div class="maplegend"><span><i></i>import or call</span><span><i class="port"></i>port gate</span><span><i class="breach"></i>breach</span><span><i class="gate"></i>route gate</span></div></div>`;
+    renderMap();
+  } else if (kind === 'journal') {
+    const kinds = ['breach', 'secret', 'tomb', 'dormant', 'hazard'];
+    const found = CATALOG.filter(c => S.found.has(c.key)), left = CATALOG.filter(c => !S.found.has(c.key));
+    el.innerHTML = `<div class="sheet-card">${head('Journal')}<div class="two"><div><div class="sub" style="margin-top:0">Discoveries ${found.length}/${CATALOG.length}</div><div class="jr">` +
+      (found.length ? found.map(c => `<article class="${c.kind}"><h3>${esc(c.title)} · ${esc(short(c.room))}</h3><p>${esc(c.text)}</p></article>`).join('') : '<p class="small muted">Nothing yet. Findings are logged when you stand next to them.</p>') +
+      kinds.map(k => { const n = left.filter(c => c.kind === k).length; return n ? `<article class="unk"><h3>${n} undiscovered</h3><p>${esc(KIND_HINT[k])}</p></article>` : ''; }).join('') +
+      `</div></div><div><div class="sub" style="margin-top:0">Routes learned ${S.learned.size}/${D.routes.length}</div><div class="rows">` +
+      D.routes.map(r => `<div class="row"><span class="g gate">${S.learned.has(r) ? '■' : '□'}</span><span class="nm">${esc(r)}</span><span class="n">${(S.quests[r] || []).length}/${questStops(r).ids.length}</span></div>`).join('') + '</div></div></div></div>';
+  } else {
+    const rows = [
+      ['#', '<b>Depth is the contract layer.</b> The Gate and the composition root are on the surface; each floor below is depended on by the floors above. Going down means "depends on".'],
+      ['[ ]', '<b>A room is a module.</b> Entering lights it and shows its summary.'],
+      ['C P ƒ', '<b>Objects are classes, Protocols and functions.</b> Methods stand in a row after their class. Stand next to one to read its source. Bright means read.'],
+      ['>', '<b>Stairs down:</b> this module imports (or calls) one on a deeper floor. <b>+</b> is a door: the same, on this floor.'],
+      ['<', '<b>Stairwell:</b> the modules that use this room. Press E to pick one and go back.'],
+      ['^', '<b>Ladder:</b> an import of a module outside the layer contract.'],
+      ['O', '<b>Port gate:</b> a call that reached an adapter through a Protocol, with no import behind it. Dependency inversion, made visible.', 'port'],
+      ['<', '<b>Breach:</b> an import the layer contract forbids. It leads up where nothing may.', 'breach'],
+      ['n', '<b>Route gate:</b> an HTTP route. Following it is a quest: visit each function its test requests ran, in call order.', 'quest'],
+      ['†', '<b>Tomb:</b> a function that never ran in the tests and that nothing reachable calls. <b>z</b> is dormant start-up code the tests do not start.', 'bone'],
+      ['!', '<b>Hazard:</b> a function that fails at least a quarter of its live calls.', 'hazard'],
+      ['···', '<b>Secret passage:</b> a call the traces saw and static analysis did not. Drawn inside the room once you read the caller.', 'secret'],
+      ['░', '<b>Fog:</b> black is unvisited, dim is visited, an outline is a room you have only read on a sign. A dim exit is an import no test call crossed.'],
+    ];
+    el.innerHTML = `<div class="sheet-card" style="max-width:680px">${head('How to read the dungeon')}<div class="legend">` + rows.map(r => `<span class="gl" style="${r[2] ? `color:var(--${r[2]})` : ''}">${esc(r[0])}</span><span>${r[1]}</span>`).join('') +
+      `</div><p class="small dim" style="margin-top:14px">Everything here comes from one graph export: ${D.nodes.length} nodes, ${D.edges.length} edges, ${testRequests} traced test requests, and ${esc(D.producers.find(p => p.source === 'live')?.info || 'no live data')}.</p></div>`;
+  }
+  el.querySelector('[data-close]').focus();
+}
+function closeSheet() { if (!sheet) return; sheet = null; $('#sheet').hidden = true; $('#stage').focus({ preventScroll: true }); }
+
+/* ---------- rendering: the dungeon ---------- */
+const cv = $('#cv'), ctx = cv.getContext('2d'), stage = $('#stage');
+const css = getComputedStyle(document.documentElement);
+const tok = n => css.getPropertyValue(n).trim();
+const STONE = [0, 1, 2, 3, 4, 5, 6].map(i => tok('--stone-' + i).split(/\s+/).map(parseFloat));
+const C = { void: tok('--void'), exit: tok('--exit'), quest: tok('--quest'), breach: tok('--breach'), port: tok('--port'), secret: tok('--secret'), hazard: tok('--hazard'), bone: tok('--bone'), player: tok('--player'), ink2: tok('--ink-2'), ink3: tok('--ink-3'), panel: tok('--panel') };
+const hsl = (c, l = 1, a = 1, s = 1) => `hsl(${c[0]} ${c[1] * s}% ${Math.min(94, c[2] * l)}% / ${a})`;
+const MONO = '"Martian Mono", ui-monospace, Menlo, Consolas, monospace';
+const cam = { x: 0, y: 0 };
+let T = 22, vw = 0, vh = 0;
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (w === vw && h === vh && cv.width === Math.round(w * dpr)) return;
+  vw = w; vh = h; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); T = w < 520 ? 18 : w < 700 ? 22 : 26; snap = true;
+}
+function glyph(ch, cx, cy, color, alpha, size) {
+  ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.font = `600 ${size || Math.round(T * .64)}px ${MONO}`; ctx.fillText(ch, cx, cy + 1); ctx.globalAlpha = 1;
+}
+function callout(text, cx, top, color) {
+  ctx.font = `600 10.5px ${MONO}`; const w = ctx.measureText(text).width + 12;
+  const x = Math.max(4, Math.min(vw - w - 4, cx - w / 2)), y = Math.max(4, Math.min(vh - 21, top));
+  ctx.fillStyle = C.panel; ctx.fillRect(x, y, w, 17); ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, 16);
+  ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.fillText(text, x + 6, y + 9.5); ctx.textAlign = 'center';
+}
+function drawExit(e, x, y, b, pulse, st) {
+  const cx = x + T / 2, cy = y + T / 2, a = b * (e.dusty ? .5 : 1), glow = hint && hint.exit === e;
+  ctx.fillStyle = hsl(st, .2 * b + .04); ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+  if (e.type === 'port') { ctx.globalAlpha = a; ctx.strokeStyle = C.port; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, T * .3, 0, 7); ctx.stroke(); ctx.fillStyle = C.port; ctx.beginPath(); ctx.arc(cx, cy, 1.6, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  else if (e.type === 'gate') {
+    const col = glow || S.quest === e.route ? C.quest : hsl(STONE[0], 1.25);
+    ctx.globalAlpha = a; ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + T * .24, y + T * .86); ctx.lineTo(x + T * .24, y + T * .46); ctx.arc(cx, y + T * .46, T * .26, Math.PI, 0); ctx.lineTo(x + T * .76, y + T * .86); ctx.stroke();
+    if (S.learned.has(e.route)) { ctx.fillStyle = col; ctx.fillRect(cx - 2, y + T * .58, 4, 4); } ctx.globalAlpha = 1;
+  } else if (e.type === 'breach') {
+    ctx.fillStyle = `rgb(240 82 79 / ${.22 * b})`; ctx.fillRect(x + 1, y + 1, T - 2, T - 2);
+    glyph('<', cx, cy, C.breach, b);
+    ctx.globalAlpha = b; ctx.strokeStyle = C.breach; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 3, y + 4); ctx.lineTo(x + T * .4, y + T * .3); ctx.lineTo(x + T * .3, y + T * .55); ctx.moveTo(x + T - 3, y + T - 4); ctx.lineTo(x + T * .68, y + T * .7); ctx.stroke(); ctx.globalAlpha = 1;
+  } else glyph(GLYPH[e.type], cx, cy, glow ? C.quest : e.type === 'ladder' ? hsl(STONE[6], 1.3) : C.exit, a);
+  if (glow) { ctx.globalAlpha = pulse; ctx.strokeStyle = C.quest; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, T - 2, T - 2); ctx.globalAlpha = 1; }
+}
+function drawObj(o, x, y, b, pulse, st, lit) {
+  const cx = x + T / 2, cy = y + T / 2, read = S.read.has(o.id), n = o.node;
+  ctx.fillStyle = hsl(st, read ? .3 * b : .17 * b, 1, .9); ctx.fillRect(x + 2, y + 2, T - 4, T - 4);
+  const ch = o.f.tomb ? '†' : o.f.dormant ? 'z' : n.kind === 'class' ? (n.is_protocol ? 'P' : 'C') : 'ƒ';
+  const col = o.f.tomb ? C.bone : o.f.dormant ? C.ink2 : read ? C.exit : hsl(st, 1.32, 1, 1.1);
+  glyph(ch, cx, cy, col, b * (read ? 1 : .8));
+  if (o.f.hazard) { ctx.globalAlpha = b; ctx.fillStyle = C.hazard; ctx.beginPath(); ctx.moveTo(x + T - 2, y + 2); ctx.lineTo(x + T - 9, y + 2); ctx.lineTo(x + T - 2, y + 9); ctx.fill(); ctx.globalAlpha = 1; }
+  if (!lit) return;
+  if (S.quest && questStops(S.quest).ids.includes(o.id) && !(S.quests[S.quest] || []).includes(o.id)) {
+    const next = hint && hint.obj === o.id;
+    ctx.globalAlpha = next ? pulse : .7; ctx.strokeStyle = C.quest; ctx.lineWidth = next ? 2 : 1;
+    if (next) ctx.strokeRect(x + 1, y + 1, T - 2, T - 2); else { ctx.fillStyle = C.quest; ctx.fillRect(x + 3, y + T - 6, 3, 3); }
+    ctx.globalAlpha = 1;
+  }
+  if (S.inspect === o.id) { ctx.strokeStyle = C.exit; ctx.lineWidth = 1; ctx.strokeRect(x + 1.5, y + 1.5, T - 3, T - 3); }
+}
+function drawRoom(r, mode, ox, oy, now, pulse) {
+  const st = STONE[stoneIndex(r.wing)], X = x => ox + (r.fx + x) * T, Y = y => oy + (r.fy + y) * T;
+  if (X(r.W + 1) < -40 || X(-1) > vw + 40 || Y(r.H + 1) < -40 || Y(-2) > vh + 40) return;
+  const name = r.isGate ? 'the Gate' : short(r.id);
+  if (mode === 'ghost') {
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = hsl(st, .8, .7); ctx.lineWidth = 1; ctx.strokeRect(X(-1) + 3.5, Y(-1) + 3.5, (r.W + 2) * T - 7, (r.H + 2) * T - 7); ctx.setLineDash([]);
+    ctx.font = `400 11px ${MONO}`; ctx.fillStyle = hsl(st, .95, .85); ctx.fillText(name, X(-1) + (r.W + 2) * T / 2, Y(-1) + (r.H + 2) * T / 2); return;
+  }
+  const lit = mode === 'lit', flick = lit && !reduced ? Math.sin(now / 420) * .012 + Math.sin(now / 173) * .008 : 0;
+  ctx.fillStyle = hsl(st, lit ? .16 : .1, 1, .55); ctx.fillRect(X(0), Y(0), r.W * T, r.H * T);
+  for (let y = -1; y <= r.H; y++) for (let x = -1; x <= r.W; x++) {
+    const px = X(x), py = Y(y); if (px < -T || py < -T || px > vw || py > vh) continue;
+    const b = lit ? Math.max(.5, Math.min(1, 1.08 - Math.hypot(x - S.x, y - S.y) * .042 + flick)) : .34;
+    const t = r.tiles.get(x + ',' + y), wall = x < 0 || y < 0 || x >= r.W || y >= r.H;
+    if (t && t.t === 'exit') drawExit(t.e, px, py, b, pulse, st);
+    else if (wall) { ctx.fillStyle = hsl(st, .46 * b, 1, .85); ctx.fillRect(px + .5, py + .5, T - 1, T - 1); ctx.fillStyle = hsl(st, .66 * b, 1, .85); ctx.fillRect(px + .5, py + .5, T - 1, 2); }
+    else if (t) drawObj(t.o, px, py, b, pulse, st, lit);
+    else { ctx.fillStyle = hsl(st, .9, .32 * b); ctx.fillRect(px + T / 2 - 1, py + T / 2 - 1, 2, 2); }
+  }
+  ctx.font = `600 11px ${MONO}`; ctx.textAlign = 'left'; ctx.fillStyle = hsl(st, 1.2, lit ? 1 : .5); ctx.fillText(name, X(-1) + 1, Y(-1) - 8); ctx.textAlign = 'center';
+  if (!lit) return;
+  for (const w of r.words) {                                    // a class and its methods share a bracket and a name
+    if (w.n < 2) continue;
+    ctx.fillStyle = hsl(st, 1, .55); ctx.fillRect(X(w.x0) + 2, Y(w.y) + T - 1, w.n * T - 4, 1.5);
+    ctx.font = `400 9px ${MONO}`; ctx.textAlign = 'left'; let label = w.head.name; const max = w.n * T + T - 8;
+    while (label.length > 3 && ctx.measureText(label).width > max) label = label.slice(0, -2) + '…';
+    ctx.fillStyle = hsl(st, 1.25, .75); ctx.fillText(label, X(w.x0) + 2, Y(w.y) - 5); ctx.textAlign = 'center';
+  }
+  for (const o of r.objects) {                                  // secret passages, once found
+    const dsts = (secretsBySrc.get(o.id) || []).filter(d => S.found.has(`secret:${o.id}>${d}`)); if (!dsts.length) continue;
+    ctx.strokeStyle = C.secret; ctx.lineWidth = 1.5; ctx.setLineDash([3, 4]); ctx.lineDashOffset = reduced ? 0 : -now / 60;
+    for (const d of dsts) { const to = objOf.get(d); if (!to || to.r !== r) continue; const x1 = X(o.x) + T / 2, y1 = Y(o.y) + T / 2, x2 = X(to.o.x) + T / 2, y2 = Y(to.o.y) + T / 2; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo((x1 + x2) / 2, Math.min(y1, y2) - T * 1.5, x2, y2); ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (document.hidden) return;
+  resize(); if (!vw || !vh) return;
+  const dpr = window.devicePixelRatio || 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const r = cur(), tx = r.fx + S.x, ty = r.fy + S.y;
+  if (snap || reduced) { cam.x = tx; cam.y = ty; snap = false; } else { cam.x += (tx - cam.x) * .18; cam.y += (ty - cam.y) * .18; }
+  const ox = Math.round(vw / 2 - (cam.x + .5) * T), oy = Math.round(vh / 2 - (cam.y + .5) * T), pulse = reduced ? 1 : .55 + .45 * Math.sin(now / 240);
+  ctx.fillStyle = C.void; ctx.fillRect(0, 0, vw, vh); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const x0 = Math.floor(-ox / T), y0 = Math.floor(-oy / T), nx = Math.ceil(vw / T) + 1, ny = Math.ceil(vh / T) + 1;
+  ctx.fillStyle = 'rgb(125 122 117 / .16)';                     // rock specks in the void
+  for (let y = y0; y < y0 + ny; y++) for (let x = x0; x < x0 + nx; x++) { const h = Math.imul(x * 73856093 ^ y * 19349663, 2654435761) >>> 0; if (h % 17 === 0) ctx.fillRect(ox + x * T + (h >> 8) % T, oy + y * T + (h >> 16) % T, 1.5, 1.5); }
+  const fl = floors[r.depth];
+  for (const rift of fl.rifts) {
+    const px = ox + rift.x * T; if (px < -T || px > vw + T) continue;
+    for (let y = y0; y < y0 + ny; y++) glyph('~', px + T / 2 + ((y & 1) ? 3 : -3), oy + y * T + T / 2, C.ink3, .35);
+    if (rift.sealed) { ctx.save(); ctx.translate(px + T / 2 + 14, vh / 2); ctx.rotate(-Math.PI / 2); ctx.font = `400 10px ${MONO}`; ctx.fillStyle = C.ink3; ctx.fillText(`no import crosses between ${rift.a} and ${rift.b}`, 0, 0); ctx.restore(); }
+  }
+  for (const w of fl.wings) for (const o of w.rooms) {
+    const mode = o === r ? 'lit' : (S.visited.has(o.id) || o.isGate) ? 'dim' : S.ghost.has(o.id) ? 'ghost' : null;
+    if (mode) drawRoom(o, mode, ox, oy, now, pulse);
+  }
+  const px = ox + tx * T, py = oy + ty * T;
+  const g = ctx.createRadialGradient(px + T / 2, py + T / 2, 2, px + T / 2, py + T / 2, T * 2.6);
+  g.addColorStop(0, 'rgb(255 222 150 / .16)'); g.addColorStop(1, 'rgb(255 222 150 / 0)'); ctx.fillStyle = g; ctx.fillRect(px - T * 3, py - T * 3, T * 7, T * 7);
+  glyph('@', px + T / 2, py + T / 2, C.player, 1, Math.round(T * .74));
+  if (S.inspect) { const t = objOf.get(S.inspect); if (t && t.r === r && adjObject()) { const top = oy + (r.fy + t.o.y) * T; callout(local(S.inspect), ox + (r.fx + t.o.x) * T + T / 2, S.y < t.o.y ? top + T + 4 : top - 21, C.exit); } }
+  if (ctxExit) { const e = ctxExit, text = e.type === 'up' ? 'who uses this room' : e.type === 'gate' ? e.route : short(e.to), ex = ox + (r.fx + e.x) * T, ey = oy + (r.fy + e.y) * T;
+    const col = e.type === 'breach' ? C.breach : e.type === 'port' ? C.port : e.type === 'gate' ? C.quest : C.exit;
+    if (e.x >= r.W) { ctx.font = `600 10.5px ${MONO}`; callout(text, ex + T + 6 + (ctx.measureText(text).width + 12) / 2, ey + T / 2 - 8, col); }
+    else callout(text, ex + T / 2, e.y >= r.H ? ey + T + 4 : ey - 38, col); }
+  const fade = 1 - (now - fadeAt) / 320; if (fade > 0 && !reduced) { ctx.fillStyle = C.void; ctx.globalAlpha = fade; ctx.fillRect(0, 0, vw, vh); ctx.globalAlpha = 1; }
+}
+
+/* ---------- input ---------- */
+const MOVES = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+function start() { if (!started) { started = true; $('#veil').hidden = true; } $('#lost').hidden = true; stage.focus({ preventScroll: true }); }
+function interact() {
+  if (chooser) return pick(chooser.sel);
+  if (ctxExit) useExit(ctxExit); else say('Nothing to use here. Exits sit in the walls.');
+}
+document.addEventListener('keydown', ev => {
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+  const k = ev.key.toLowerCase(), tag = ev.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (!started) { if ((k === 'enter' || k === ' ' || k === 'e') && tag !== 'BUTTON') { start(); ev.preventDefault(); } else if (MOVES[k]) { start(); } else return; }
+  if (k === 'escape') { if (chooser) { chooser = null; renderChooser(); } else closeSheet(); return; }
+  if (sheet) { if (k === 'm' && sheet === 'map' || k === 'j' && sheet === 'journal' || k === 'h' && sheet === 'legend') closeSheet(); return; }
+  if (chooser) {
+    if (MOVES[k]) { ev.preventDefault(); const d = MOVES[k][1]; if (d) { chooser.sel = (chooser.sel + d + chooser.opts.length) % chooser.opts.length; renderChooser(); } }
+    else if (k === 'enter' || k === 'e') { ev.preventDefault(); pick(chooser.sel); }
+    else if (/^[1-9]$/.test(k)) pick(+k - 1);
+    return;
+  }
+  if (tag === 'BUTTON' && (k === 'enter' || k === ' ')) return;
+  if (MOVES[k]) { ev.preventDefault(); walk = null; step(...MOVES[k]); }
+  else if (k === 'e' || k === 'enter') { ev.preventDefault(); interact(); }
+  else if (k === 'm') openSheet('map'); else if (k === 'j') openSheet('journal'); else if (k === 'h' || k === '?') openSheet('legend');
+});
+stage.addEventListener('pointerdown', ev => {
+  if (ev.target.closest('button') || chooser) return;
+  const was = started; start(); if (!was) return;
+  const rect = cv.getBoundingClientRect(), r = cur();
+  const ox = Math.round(vw / 2 - (cam.x + .5) * T), oy = Math.round(vh / 2 - (cam.y + .5) * T);
+  const fx = Math.floor((ev.clientX - rect.left - ox) / T), fy = Math.floor((ev.clientY - rect.top - oy) / T), x = fx - r.fx, y = fy - r.fy;
+  if (x >= -1 && y >= -1 && x <= r.W && y <= r.H) { const t = r.tiles.get(x + ',' + y); if (t && t.t === 'exit' && x === S.x && y === S.y) return useExit(t.e); return walkTo(x, y); }
+  for (const w of floors[r.depth].wings) for (const o of w.rooms) if (S.visited.has(o.id) && fx >= o.fx - 1 && fy >= o.fy - 1 && fx <= o.fx + o.W && fy <= o.fy + o.H) return say(`That is ${short(o.id)}. Take an exit, or use the map to go back.`);
+});
+$('#start').addEventListener('click', start);
+window.addEventListener('blur', () => { if (started) $('#lost').hidden = false; });
+window.addEventListener('focus', () => { $('#lost').hidden = true; });
+let hold = null;
+$('#pad').addEventListener('pointerdown', ev => {
+  const b = ev.target.closest('[data-dir]'); if (!b) return; ev.preventDefault(); start();
+  const d = b.dataset.dir.split(',').map(Number), go = () => { if (chooser) { chooser.sel = (chooser.sel + d[1] + chooser.opts.length) % chooser.opts.length; renderChooser(); } else step(d[0], d[1]); };
+  go(); clearInterval(hold); hold = setInterval(go, 150);
+});
+for (const t of ['pointerup', 'pointercancel', 'pointerleave']) $('#pad').addEventListener(t, () => clearInterval(hold));
+$('#use').addEventListener('click', () => { start(); interact(); });
+$('#prompt').addEventListener('click', () => { start(); if (ctxExit) useExit(ctxExit); });
+$('#b-map').addEventListener('click', () => openSheet('map'));
+$('#b-journal').addEventListener('click', () => openSheet('journal'));
+$('#b-legend').addEventListener('click', () => openSheet('legend'));
+$('#newrun').addEventListener('click', ev => {
+  const el = $('#newrun');
+  if (ev.target.closest('#b-new')) el.innerHTML = '<span class="confirm">Erase this run? <button class="btn warn" id="b-erase" type="button">Erase</button><button class="btn" id="b-keep" type="button">Keep</button></span>';
+  else if (ev.target.closest('#b-erase')) { try { localStorage.removeItem(KEY); } catch (e) { /* optional */ } el.innerHTML = '<button class="btn" id="b-new" type="button">New run</button>'; begin(true); }
+  else if (ev.target.closest('#b-keep')) el.innerHTML = '<button class="btn" id="b-new" type="button">New run</button>';
+});
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('[data-exit],[data-go],[data-room],[data-pick],[data-close],#abandon'); if (!t) { if (ev.target.id === 'sheet') closeSheet(); return; }
+  if (t.dataset.close !== undefined) return closeSheet();
+  if (t.id === 'abandon') { S.quest = null; updateHint(); renderQuest(); renderRoom(); save(); return; }
+  if (t.dataset.pick !== undefined) return pick(+t.dataset.pick);
+  if (t.dataset.room !== undefined) { if (t.classList.contains('seen')) fastTravel(t.dataset.room); return; }
+  start();
+  if (t.dataset.exit !== undefined) { const e = cur().exits[+t.dataset.exit]; if (e) { if (e.type !== 'up') { const p = landBy(cur(), e); S.x = p.x; S.y = p.y; } useExit(e); } }
+  else if (t.dataset.go !== undefined) goToObject(t.dataset.go);
+});
+window.addEventListener('resize', () => { drawLinks($('#map')); const b = $('#bigmap'); if (b && sheet === 'map') drawLinks(b); });
+
+/* ---------- go ---------- */
+function begin(reset) {
+  const saved = reset ? null : load();
+  S = saved || fresh(); chooser = null; ctxExit = null; walk = null; snap = true; renderChooser();
+  for (const e of GATE.exits) if (!S.visited.has(e.to)) S.ghost.add(e.to);
+  if (!saved) {
+    S.x = GATE.exits.length ? Math.floor(GATE.W / 2) : 1;
+    say(`You stand at the Gate. ${D.routes.length} routes lead down into ${D.meta.package}; everything below is dark until you walk it.`);
+    say('Step to a gate in the south wall and press E to follow its request. Short routes make good first quests.');
+  } else { $('#log').innerHTML = S.log.map(l => `<p class="${l.c}">${esc(l.t)}</p>`).join(''); $('#log').scrollTop = 1e6; $('#start').textContent = 'Click to continue'; }
+  updateHint(); renderAll(); afterMove();
+}
+$('#sha').textContent = (D.meta.commit || '').slice(0, 7);
+begin(false);
+if (document.fonts && document.fonts.load) { document.fonts.load(`600 14px "Martian Mono"`).catch(() => {}); }
+requestAnimationFrame(frame);
+window.__depths = {
+  get state() { return S; }, rooms, floors, catalog: CATALOG,
+  teleport(id) { const r = rooms.get(id); if (r) enterRoom(r, landArrive(r), null); },
+  inspect(id) { goToObject(id); if (S.inspect !== id) { const t = objOf.get(id); if (t) { enterRoom(t.r, { x: t.o.x, y: t.o.y + 1, face: [0, -1] }, null); } } },
+  start,
+};
+})();
+</script>
+</body>
+</html>
