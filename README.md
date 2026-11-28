@@ -1,0 +1,215 @@
+# Codebase observer POC
+
+One SQLite file holds a layered graph of a Python codebase. Separate passes
+write layers into it (static analysis, layer contracts, test traces, live
+spans, LLM labels), and a drill-down web view, an MCP server and a CI check
+all read that same file.
+
+The codebase being observed is `relay`, a small webhook relay (FastAPI +
+SQLite) written for this purpose. The tool itself is `observer` and takes any
+package name.
+
+## Status: proof of concept, ideation phase
+
+This repository is an experiment, not a product. It was built in one session
+on 2026-11-28 to test one idea from a research document ("Codebase
+visualization and request tracing: research", in
+[`docs/`](docs/codebase-visualization-and-request-tracing-research.pdf)): that an
+analysis pass writing a layered code graph, with a drill-down view on top and
+runtime traces joined to it, is worth building.
+
+What that means in practice:
+
+- **Nothing here is a commitment.** The scope, the approach, the stack and the
+  sample app are all open. Any of it can be replaced or dropped.
+- **It answers "can this work", not "is this the right design".** Each of the
+  six steps was built to the point where it runs end to end on one small app.
+  None has been used on a real codebase.
+- **The code is throwaway quality where that was faster.** The view is one
+  HTML file. The static pass re-indexes everything. There is no migration
+  path for `graph.db`; delete it and rebuild.
+- **No decision has been made to continue.** The next step is to look at what
+  the POC shows and decide what, if anything, to build.
+
+See [Open questions](#open-questions) for what is undecided and
+[Handoff for future agents](#handoff-for-future-agents) before changing
+anything.
+
+## Run it
+
+```sh
+uv sync
+
+uv run observer static                 # 1. imports, symbols, calls, layers -> graph.db
+uv run observer trace -- tests/relay   # 3. run pytest + Schemathesis with call recording
+uv run observer diff                   #    static graph vs what the tests executed
+uv run observer check                  #    exit 1 on layer violations (CI)
+uv run observer label                  # 4. names and summaries (needs `ant auth login` or ANTHROPIC_API_KEY)
+uv run observer serve                  # 2. view at http://127.0.0.1:8765
+```
+
+Live overlay (step 5), in two more terminals while `observer serve` runs:
+
+```sh
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:8765 uv run relay
+uv run python scripts/traffic.py --events 150
+```
+
+Then pick "Live traffic" in the view. The MCP server (step 6) is registered in
+`.mcp.json` for Claude Code, or run `uv run observer mcp` (stdio).
+
+Tests: `uv run pytest`.
+
+## What each step is
+
+| Step | Where | How |
+|---|---|---|
+| 1. Static pass | `observer/static_pass.py`, `observer/lsp.py` | Import graph from grimp. Symbols and FastAPI routes from the syntax tree. Call edges from pyright's call hierarchy over LSP (basedpyright). Layers and violations from the import-linter contract in `pyproject.toml`. |
+| 2. First view | `observer/static/index.html`, `observer/server.py` | Cytoscape.js compound nodes, collapse and expand from package to function. Edges are rolled up to whatever is visible. Rows follow the layer order, so a violation is an arrow pointing up. |
+| 3. Synthetic traces | `observer/runtime.py`, `observer/pytest_plugin.py` | `sys.monitoring` records every call in the package; the OpenTelemetry trace of the request gives its HTTP route. `call_diff` in `observer/graph.py` classifies each edge as confirmed, static only or runtime only. |
+| 4. LLM labels | `observer/labels.py` | One title and summary per module and package, bottom-up, cached by content hash. A package hash covers its children. |
+| 5. Live overlay | `observer/live.py`, `relay/api/code_attributes.py` | The relay sets `code.function.name` on its spans and the git SHA on the resource. The observer accepts OTLP at `/v1/traces` and pairs parent and child spans into edges with count, error count and p95. |
+| 6. MCP server | `observer/mcp_server.py` | `overview`, `search`, `describe`, `dependencies`, `request_path`, `graph_diff`, `layer_violations`, `check_import`. |
+
+Every node id is a fully qualified Python name
+(`relay.services.ingest.IngestService.ingest`). That is what OpenTelemetry
+carries as `code.function.name` and what `module + "." + co_qualname` gives at
+runtime, so all producers join on it without a mapping table.
+
+## Findings planted in `relay`
+
+The sample app contains known defects so there is something to find:
+
+- **Layer violation**: `relay.services.replay` imports a constant from
+  `relay.adapters.transport`. `observer check` and `lint-imports` both report it.
+- **Dynamic dispatch**: `relay.domain.transforms.apply_transform` calls through
+  a dict of functions. The four targets appear as runtime-only edges.
+- **Dead code**: `retry.legacy_schedule`, `StatsService.export_csv` and
+  `ReplayService.slow_endpoint_ids` have no caller; they appear as static-only
+  edges, along with code the tests never reach (`bootstrap.main`, two error paths).
+- **Slow and failing endpoints**: `SimulatedTransport` behaves by URL host
+  (`slow.test`, `flaky.test`, `down.test`), which gives the live overlay real
+  latency and error rates.
+
+Services depend on `Protocol` ports and adapters are injected in
+`relay/bootstrap.py`. The static graph therefore has service-to-port calls and
+the runtime graph has service-to-adapter calls. The static pass records which
+classes structurally implement each protocol, and the diff treats the two as
+one edge.
+
+## Limits of this POC
+
+- The research names scip-python or pyright for calls. This uses pyright
+  (via basedpyright, which installs through uv with no separate Node setup).
+- The static pass re-indexes everything on each run (about two seconds here).
+  Only the LLM labels are incremental.
+- Roll-ups are computed when read, not stored. A rolled-up p95 is the largest
+  p95 among the edges underneath, not a true percentile of the combined calls.
+- Live edges connect instrumented functions only (`@traced` and the HTTP
+  handler), so a live edge can skip functions that the test traces show.
+- A "request" is an HTTP route. Individual traces are aggregated per route.
+- Route detection reads `@router.get("/x")` on a module-level
+  `APIRouter(prefix=...)`. Routes registered another way are not found.
+- The commit SHA is recorded per layer from `git rev-parse HEAD`. It does
+  not note uncommitted changes in the working tree.
+
+## What the POC showed
+
+Stated as observations from this one app, not as conclusions:
+
+- The fully qualified function name worked as the single join key across
+  static edges, `sys.monitoring` traces and OpenTelemetry spans. No mapping
+  table was needed.
+- The static-versus-test diff produced only true findings on `relay` (4
+  runtime-only, 11 static-only), but only after four sources of false
+  findings were handled: framework-invoked functions, decorator wrappers,
+  `Protocol` ports versus their adapters, and trace ids colliding under
+  Hypothesis. A real codebase will have more such cases.
+- pyright's call hierarchy resolved cross-file and method calls well enough
+  that no call edge was guessed. It took about two seconds for 33 modules.
+- A layout that follows the layer order made the layer violation visible
+  without any highlighting logic. At module depth the view is already crowded
+  with edges for an app this small.
+- LLM labels cached by content hash cost nothing on an unchanged second run.
+
+## Open questions
+
+Scope:
+
+- **Who is this for and what job does it do?** Understanding code you did not
+  write, reviewing agent-written changes, enforcing architecture in CI, and
+  giving agents a map are different products. The POC touches all four and
+  commits to none.
+- **Build or adopt?** The research names existing tools that cover parts of
+  this (CodeBoarding, Understand-Anything, import-linter's explore UI,
+  VizTracer). The part no open-source tool does is joining runtime traces to
+  the static map. It is undecided whether to build a whole tool or only that
+  join on top of something existing.
+- **Python only, or more languages?** Everything here is Python-specific.
+- **One repository or many services?** Nothing here crosses a process boundary.
+
+Approach:
+
+- **Call-graph source.** pyright over LSP was used because scip-python could
+  not be run in the build session. SCIP gives stable symbol ids and a batch
+  index; whether that matters has not been tested.
+- **Dataset shape.** SQLite with roll-ups computed on read is fine at this
+  size. Stored roll-ups, DuckDB, or per-commit history are untested.
+- **Incremental indexing.** Only labels are incremental. The research treats
+  per-commit re-indexing by content hash as a requirement for agent-written
+  code.
+- **What a "request" is.** Traces are aggregated per HTTP route. Following
+  one individual request, or non-HTTP entry points (jobs, CLI, queues), is
+  not supported.
+- **Live instrumentation.** Live edges exist only between functions carrying
+  `@traced`. Whether to instrument by hand, by sampling profiler, or with
+  `sys.monitoring` in production is open.
+- **The view.** A custom layered layout in one HTML file was the fastest way
+  to see something. It will not scale to hundreds of modules as is.
+- **The sample app.** `relay` was written to contain findings. Pointing
+  `observer` at a real codebase is the obvious next test and has not been done.
+- **MCP tool surface.** The eight tools were chosen by guess. No agent has
+  used them for real work.
+
+## Handoff for future agents
+
+Read `CLAUDE.md` first. It has the commands, the architecture, and the rules
+that are easy to break.
+
+State of the repository at handoff:
+
+- The POC as built is the first commit on `main`. The research document it
+  came from is in `docs/`; its "build order" list on page 10 is the spec the
+  six steps follow.
+- `uv run pytest` passes (65 tests). `uv run lint-imports` and
+  `uv run observer check` fail on purpose.
+- `graph.db` is git-ignored and holds layers from the build session. Rebuild
+  it with the commands under "Run it" instead of trusting it.
+
+How each step was verified, so you know what is and is not proven:
+
+| Step | Verified by |
+|---|---|
+| Static pass | Tests on the fixture package; run on `relay`; violation matches `lint-imports` |
+| View | Looked at in a browser in all three overlay modes. No automated UI tests |
+| Synthetic traces | Tests on the fixture; run on `relay` with pytest and Schemathesis |
+| LLM labels | Cache logic tested with a stub; one real run of 33 labels with `claude-opus-5-5` |
+| Live overlay | Tests with hand-built OTLP payloads; one run of 150 events from a live `relay` |
+| MCP server | One in-process test; one stdio smoke test of three tools |
+
+Working rules:
+
+- Treat the planted defects in `relay` as fixtures. They are listed under
+  "Findings planted in `relay`".
+- After changing `observer`, re-run `observer static`, `observer trace -- tests/relay`
+  and `observer diff`. The expected result is 4 runtime-only and 11
+  static-only edges. A different count means the analysis changed.
+- Do not treat anything under "Open questions" as settled because code for it
+  exists. If a task depends on one of them, ask the user which way to go.
+- Keep this README's status, open questions and handoff sections current when
+  a question gets answered or the state changes.
+
+## License
+
+MIT. See `LICENSE`. `src/observer/static/cytoscape.min.js` is Cytoscape.js,
+also MIT, vendored with its own notice.

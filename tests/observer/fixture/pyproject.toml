@@ -1,0 +1,7 @@
+[tool.importlinter]
+root_package = "shop"
+
+[[tool.importlinter.contracts]]
+name = "Shop layers"
+type = "layers"
+layers = ["shop.api | shop.infra", "shop.core"]

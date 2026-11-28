@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class Store(Protocol):
+    def load(self, key: str) -> int: ...
+    def save(self, key: str, value: int) -> None: ...

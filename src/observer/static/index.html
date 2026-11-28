@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codebase observer</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --line: #dcdcd6; --text: #1f2328; --muted: #68707a;
+    --node: #eceff2; --node-border: #9aa3ad; --edge: #a4abb3; --accent: #1f6feb;
+    --ok: #2e9e6b; --static-only: #c77d0a; --runtime-only: #8250c4; --violation: #d1383d;
+    --mixed: #54708a; --code-bg: #f3f4f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15181c; --panel: #1c2026; --line: #333941; --text: #e6e8eb; --muted: #98a1ab;
+      --node: #2a3038; --node-border: #6b7480; --edge: #6b7480; --accent: #6ea8ff;
+      --ok: #4cc38a; --static-only: #e3a03a; --runtime-only: #b08cf0; --violation: #f0676b;
+      --mixed: #8fa8bf; --code-bg: #12151a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; grid-template-columns: 250px 1fr 360px; background: var(--bg);
+         color: var(--text); font: 13px/1.45 system-ui, sans-serif; }
+  aside { background: var(--panel); overflow-y: auto; padding: 14px; }
+  #controls { border-right: 1px solid var(--line); }
+  #details { border-left: 1px solid var(--line); }
+  #cy { min-width: 0; height: 100vh; }
+  h1 { font-size: 15px; margin: 0 0 12px; }
+  h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+       margin: 18px 0 6px; font-weight: 600; }
+  h3 { font-size: 14px; margin: 0 0 2px; overflow-wrap: anywhere; }
+  label { display: block; padding: 2px 0; cursor: pointer; }
+  select, input[type=search], button { font: inherit; color: var(--text); background: var(--panel);
+       border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+  select, input[type=search] { width: 100%; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  .legend div { display: flex; align-items: center; gap: 8px; padding: 1px 0; }
+  .swatch { width: 22px; height: 0; border-top: 3px solid; flex: none; }
+  .box { width: 14px; height: 14px; border: 2px solid; border-radius: 3px; flex: none; }
+  .finding { display: block; width: 100%; text-align: left; margin-top: 4px; }
+  .finding b { font-variant-numeric: tabular-nums; }
+  table { border-collapse: collapse; width: 100%; margin-top: 4px; }
+  td, th { text-align: left; padding: 3px 6px 3px 0; vertical-align: top; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .item { padding: 5px 0; border-bottom: 1px solid var(--line); cursor: pointer; overflow-wrap: anywhere; }
+  .item:hover { color: var(--accent); }
+  .tag { display: inline-block; padding: 0 6px; border-radius: 9px; border: 1px solid; font-size: 11px; }
+  pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px;
+        overflow: auto; max-height: 380px; font: 12px/1.4 ui-monospace, Menlo, monospace; }
+  code { font: 12px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<aside id="controls">
+  <h1>Codebase observer</h1>
+  <input type="search" id="search" list="node-ids" placeholder="Find a module or function">
+  <datalist id="node-ids"></datalist>
+
+  <h2>Overlay</h2>
+  <label><input type="radio" name="mode" value="layers" checked> Layers and contracts</label>
+  <label><input type="radio" name="mode" value="diff"> Static graph vs test traces</label>
+  <label><input type="radio" name="mode" value="live"> Live traffic</label>
+
+  <h2>Follow a request</h2>
+  <select id="route"><option value="">All requests</option></select>
+
+  <h2>Depth</h2>
+  <div class="row">
+    <button data-depth="package">Packages</button>
+    <button data-depth="module">Modules</button>
+    <button data-depth="function">Functions</button>
+    <button id="fit">Fit</button>
+  </div>
+  <p class="muted">Double-click a box to open or close it. Click a box or an arrow for details.</p>
+
+  <h2>Legend</h2>
+  <div class="legend" id="legend"></div>
+
+  <h2>Findings</h2>
+  <div id="findings"></div>
+
+  <h2>Data layers</h2>
+  <div id="producers" class="muted"></div>
+</aside>
+<div id="cy"></div>
+<aside id="details"><p class="muted">Select a box or an arrow.</p></aside>
+
+<script src="/static/cytoscape.min.js"></script>
+<script>
+const LAYER_FILL = ['#dbe7f6', '#d9efe6', '#fbe9cf', '#eadcf3', '#f6dada', '#dff0f4'];
+const LAYER_FILL_DARK = ['#243a55', '#1f4638', '#51401c', '#40305a', '#532c2c', '#1f4650'];
+const LAYER_LINE = ['#4c78a8', '#3a9b7a', '#d08a1e', '#8e63b5', '#c25b5b', '#3b97ab'];
+const GAP_X = 26, GAP_Y = 46, PAD = 16;
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+let G = null;
+const byId = new Map(), childrenOf = new Map();
+const state = { expanded: new Set(), mode: 'layers', route: '', selected: null };
+let cy = null;
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const kids = id => childrenOf.get(id) || [];
+const ms = v => v == null ? '–' : (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + ' ms';
+const pct = (errors, count) => count ? (100 * errors / count).toFixed(errors ? 1 : 0) + '%' : '–';
+
+function index(graph) {
+  G = graph;
+  byId.clear(); childrenOf.clear();
+  for (const node of G.nodes) byId.set(node.id, node);
+  for (const node of G.nodes) {
+    const key = node.parent || '';
+    if (!childrenOf.has(key)) childrenOf.set(key, []);
+    childrenOf.get(key).push(node.id);
+  }
+  G.layerIndex = new Map(G.layers.map((layer, i) => [layer.module, { ...layer, i }]));
+}
+
+function chain(id) {
+  const result = [];
+  for (let node = byId.get(id); node; node = byId.get(node.parent)) result.unshift(node.id);
+  return result;
+}
+// The deepest box currently on screen that contains the node.
+function visible(id) {
+  for (const ancestor of chain(id)) {
+    if (ancestor === id || !state.expanded.has(ancestor)) return ancestor;
+  }
+  return id;
+}
+const isOpen = id => kids(id).length > 0 && state.expanded.has(id);
+const contains = (outer, inner) => inner !== outer && chain(inner).includes(outer);
+
+function visibleNodes() {
+  const result = [];
+  const walk = id => { result.push(id); if (isOpen(id)) kids(id).forEach(walk); };
+  kids('').forEach(walk);
+  return result;
+}
+
+function setDepth(depth) {
+  state.expanded.clear();
+  for (const node of G.nodes) {
+    const open = depth === 'function' ? true
+      : depth === 'module' ? node.kind === 'package'
+      : !node.parent && node.kind === 'package';
+    if (open && kids(node.id).length) state.expanded.add(node.id);
+  }
+}
+
+function reveal(id) {
+  chain(id).slice(0, -1).forEach(ancestor => state.expanded.add(ancestor));
+}
+
+// ---- labels and layout -------------------------------------------------
+
+function labelLines(id) {
+  const node = byId.get(id);
+  const count = kids(id).length;
+  const marker = count ? (isOpen(id) ? '▾ ' : '▸ ') : '';
+  if (isOpen(id)) return [marker + node.name + (node.title ? ' — ' + node.title : '')];
+  const lines = [marker + node.name + (count ? ` (${count})` : '')];
+  if (node.title && node.kind !== 'function') lines.push(node.title);
+  if (state.mode === 'live' && !isOpen(id)) {
+    const live = subtreeLive(id);
+    if (live.calls) lines.push(`${live.calls} calls · p95 ${ms(live.p95)}` + (live.errors ? ` · ${pct(live.errors, live.calls)} err` : ''));
+  }
+  return lines;
+}
+
+function subtreeLive(id) {
+  const total = { calls: 0, errors: 0, p95: null };
+  const route = state.route || '*';
+  const walk = nodeId => {
+    const stat = byId.get(nodeId).stats?.live?.[route];
+    if (stat) {
+      total.calls += stat.calls; total.errors += stat.errors;
+      total.p95 = Math.max(total.p95 ?? 0, stat.p95_ms ?? 0);
+    }
+    kids(nodeId).forEach(walk);
+  };
+  walk(id);
+  return total;
+}
+
+function rank(id) {
+  const layer = G.layerIndex.get(byId.get(id).layer);
+  return layer ? layer.rank : null;
+}
+
+function rowsFor(id, children) {
+  if (id === '') {
+    const groups = children.filter(c => byId.get(c).kind === 'group');
+    return [groups, children.filter(c => byId.get(c).kind !== 'group')].filter(r => r.length);
+  }
+  const ranks = new Set(children.map(rank));
+  if (ranks.size > 1) {
+    const ordered = [...ranks].sort((a, b) => (a ?? 1e9) - (b ?? 1e9));
+    return ordered.map(r => children.filter(c => rank(c) === r));
+  }
+  const perRow = children.length <= 4 ? children.length : Math.ceil(Math.sqrt(children.length) * 1.4);
+  const rows = [];
+  for (let i = 0; i < children.length; i += perRow) rows.push(children.slice(i, i + perRow));
+  return rows;
+}
+
+function layout() {
+  const sizes = new Map(), positions = new Map();
+  const measure = id => {
+    if (sizes.has(id)) return sizes.get(id);
+    let size;
+    const lines = id === '' ? [''] : labelLines(id);
+    const textWidth = Math.max(...lines.map(line => line.length)) * 6.7 + 26;
+    if (id !== '' && !isOpen(id)) {
+      size = { w: Math.max(textWidth, 76), h: 16 + 15 * lines.length };
+    } else {
+      const rows = rowsFor(id, kids(id)).map(row => {
+        const items = row.map(child => ({ id: child, ...measure(child) }));
+        return { items, w: items.reduce((sum, item) => sum + item.w, 0) + GAP_X * (items.length - 1),
+                 h: Math.max(...items.map(item => item.h)) };
+      });
+      size = { rows,
+               w: Math.max(textWidth, Math.max(...rows.map(row => row.w)) + 2 * PAD),
+               h: rows.reduce((sum, row) => sum + row.h, 0) + GAP_Y * (rows.length - 1) + 2 * PAD };
+    }
+    sizes.set(id, size);
+    return size;
+  };
+  const place = (id, x, y) => {
+    const size = measure(id);
+    if (!size.rows) { positions.set(id, { x: x + size.w / 2, y: y + size.h / 2, w: size.w, h: size.h }); return; }
+    let top = y + PAD;
+    for (const row of size.rows) {
+      let left = x + (size.w - row.w) / 2;
+      for (const item of row.items) {
+        place(item.id, left, top + (row.h - item.h) / 2);
+        left += item.w + GAP_X;
+      }
+      top += row.h + GAP_Y;
+    }
+  };
+  place('', 0, 0);
+  return positions;
+}
+
+// ---- roll-up -----------------------------------------------------------
+
+function rolledEdges() {
+  const rolled = new Map();
+  const route = state.route || '*';
+  for (const edge of G.edges) {
+    if (!byId.has(edge.src) || !byId.has(edge.dst)) continue;
+    const src = visible(edge.src), dst = visible(edge.dst);
+    if (src === dst || contains(src, dst) || contains(dst, src)) continue;
+    const key = src + '\u0000' + dst;
+    if (!rolled.has(key)) {
+      rolled.set(key, { src, dst, leaves: [], imports: 0, calls: 0, implementations: 0, violation: null,
+        confirmed: 0, static_only: 0, runtime_only: 0,
+        synthetic: { count: 0, errors: 0 }, live: { count: 0, errors: 0, p95: null }, onPath: false });
+    }
+    const entry = rolled.get(key);
+    entry.leaves.push(edge);
+    if (edge.kind === 'import') entry.imports += edge.static;
+    else if (edge.kind === 'implements') entry.implementations += 1;
+    else entry.calls += edge.static;
+    entry.violation = entry.violation || edge.violation;
+    if (edge.status) entry[edge.status] += 1;
+    const synthetic = edge.synthetic[route], live = edge.live[route];
+    if (synthetic) { entry.synthetic.count += synthetic.count; entry.synthetic.errors += synthetic.errors; }
+    if (live) {
+      entry.live.count += live.count; entry.live.errors += live.errors;
+      entry.live.p95 = Math.max(entry.live.p95 ?? 0, live.p95_ms ?? 0);
+    }
+    if (state.route && (state.mode === 'live' ? live : synthetic)) entry.onPath = true;
+  }
+  return [...rolled.values()];
+}
+
+function edgeStyle(edge) {
+  const style = { color: css('--edge'), width: 1.2, line: 'solid', label: '', opacity: 0.75, hidden: false };
+  const scale = n => Math.min(1 + Math.log10(1 + n) * 1.1, 4.5);
+  if (state.mode === 'layers') {
+    const count = edge.imports + edge.calls;
+    if (!count) style.hidden = true;
+    style.width = scale(count);
+    if (edge.violation) {
+      Object.assign(style, { color: css('--violation'), label: 'breaks ' + edge.violation, opacity: 1,
+                             width: Math.max(style.width, 2.5) });
+    }
+  } else if (state.mode === 'diff') {
+    const checked = edge.confirmed + edge.static_only + edge.runtime_only;
+    if (!checked) {
+      Object.assign(style, { opacity: 0.25, line: edge.implementations && !edge.imports ? 'dotted' : 'solid' });
+    } else {
+      style.width = scale(edge.synthetic.count || checked);
+      style.opacity = 1;
+      const parts = [];
+      if (edge.confirmed) parts.push(`${edge.confirmed} confirmed`);
+      if (edge.static_only) parts.push(`${edge.static_only} static only`);
+      if (edge.runtime_only) parts.push(`${edge.runtime_only} runtime only`);
+      if (checked === edge.confirmed) Object.assign(style, { color: css('--ok'), opacity: 0.6 });
+      else {
+        style.label = parts.join(' · ');
+        style.color = !edge.confirmed && !edge.runtime_only ? css('--static-only')
+          : !edge.confirmed && !edge.static_only ? css('--runtime-only') : css('--mixed');
+        if (!edge.confirmed && !edge.runtime_only) style.line = 'dashed';
+      }
+    }
+  } else {
+    if (!edge.live.count) style.opacity = 0.15;
+    else {
+      const rate = edge.live.errors / edge.live.count;
+      style.width = scale(edge.live.count);
+      style.opacity = 1;
+      style.color = rate >= 0.05 ? css('--violation') : rate > 0 ? css('--static-only') : css('--accent');
+      style.label = `${edge.live.count} · p95 ${ms(edge.live.p95)}` + (edge.live.errors ? ` · ${pct(edge.live.errors, edge.live.count)} err` : '');
+    }
+  }
+  if (state.route) {
+    if (edge.onPath) Object.assign(style, { opacity: 1, width: Math.max(style.width, 3), hidden: false,
+      color: state.mode === 'layers' ? css('--accent') : style.color });
+    else { style.opacity = 0.08; style.label = ''; }
+  }
+  return style;
+}
+
+// ---- drawing -----------------------------------------------------------
+
+function nodeColors(node) {
+  const layer = G.layerIndex.get(node.layer);
+  if (node.kind === 'route' || node.kind === 'group') return { bg: css('--panel'), line: css('--text') };
+  if (!layer) return { bg: css('--node'), line: css('--node-border') };
+  return { bg: (dark ? LAYER_FILL_DARK : LAYER_FILL)[layer.i % 6], line: LAYER_LINE[layer.i % 6] };
+}
+
+function draw({ fit = false } = {}) {
+  const positions = layout();
+  const edges = rolledEdges();
+  const onPath = new Set();
+  if (state.route) edges.filter(e => e.onPath).forEach(e => { onPath.add(e.src); onPath.add(e.dst); });
+  const elements = [];
+  for (const id of visibleNodes()) {
+    const node = byId.get(id), open = isOpen(id), colors = nodeColors(node), position = positions.get(id);
+    const dimmed = state.route && !open && !onPath.has(id);
+    elements.push({
+      group: 'nodes',
+      data: { id, parent: node.parent && byId.has(node.parent) ? node.parent : undefined,
+              label: labelLines(id).join('\n'), bg: colors.bg, line: colors.line,
+              w: position?.w ?? 10, h: position?.h ?? 10, opacity: dimmed ? 0.3 : 1,
+              shape: node.kind === 'route' ? 'round-tag' : 'round-rectangle',
+              border: node.kind === 'function' || node.kind === 'route' ? 1 : 2,
+              borderStyle: node.kind === 'class' ? 'dashed' : 'solid' },
+      classes: open ? 'open' : 'closed',
+      position: position ? { x: position.x, y: position.y } : undefined,
+    });
+  }
+  edges.forEach((edge, i) => {
+    const style = edgeStyle(edge);
+    if (style.hidden) return;
+    elements.push({ group: 'edges', data: { id: 'e' + i, source: edge.src, target: edge.dst, ...style, rolled: edge } });
+  });
+  const view = { zoom: cy.zoom(), pan: cy.pan() };
+  cy.batch(() => { cy.elements().remove(); cy.add(elements); });
+  if (fit) cy.fit(undefined, 30); else cy.viewport(view);
+  if (state.selected && cy.getElementById(state.selected).length) cy.getElementById(state.selected).select();
+  drawLegend();
+}
+
+function drawLegend() {
+  const line = (color, text, style = 'solid') =>
+    `<div><span class="swatch" style="border-color:${color};border-top-style:${style}"></span>${text}</div>`;
+  let html = '';
+  if (state.mode === 'layers') {
+    const seen = new Set();
+    for (const layer of G.layers) {
+      if (seen.has(layer.module)) continue;
+      seen.add(layer.module);
+      const info = G.layerIndex.get(layer.module);
+      html += `<div><span class="box" style="background:${(dark ? LAYER_FILL_DARK : LAYER_FILL)[info.i % 6]};border-color:${LAYER_LINE[info.i % 6]}"></span>${esc(layer.module)}</div>`;
+    }
+    html += line(css('--edge'), 'import or call') + line(css('--violation'), 'breaks a layer contract');
+    html += '<div class="muted">Layers run top to bottom; an arrow may only point down.</div>';
+  } else if (state.mode === 'diff') {
+    html += line(css('--ok'), 'confirmed: static and seen in tests')
+      + line(css('--static-only'), 'static only: dead or untested', 'dashed')
+      + line(css('--runtime-only'), 'runtime only: dynamic dispatch')
+      + line(css('--mixed'), 'mixed (see the arrow label)');
+  } else {
+    html += line(css('--accent'), 'live calls, no errors') + line(css('--static-only'), 'error rate under 5%')
+      + line(css('--violation'), 'error rate 5% or more')
+      + '<div class="muted">Width is call volume. Labels show calls, p95 and error rate. Refreshes every 3 s.</div>';
+  }
+  document.getElementById('legend').innerHTML = html;
+}
+
+// ---- details -----------------------------------------------------------
+
+function statusTag(status) {
+  const color = { confirmed: '--ok', static_only: '--static-only', runtime_only: '--runtime-only' }[status];
+  return status ? `<span class="tag" style="color:${css(color)}">${status.replace('_', ' ')}</span>` : '';
+}
+
+function leafRow(edge) {
+  const route = state.route || '*';
+  const synthetic = edge.synthetic[route], live = edge.live[route];
+  const where = edge.line ? ` <span class="muted">line ${edge.line}</span>` : '';
+  return `<div class="item" data-reveal="${esc(edge.src)}" data-also="${esc(edge.dst)}">
+    <code>${esc(edge.src)}</code><br>→ <code>${esc(edge.dst)}</code><br>
+    <span class="muted">${edge.kind}${where}</span> ${statusTag(edge.status)}
+    ${edge.violation ? `<span class="tag" style="color:${css('--violation')}">breaks ${esc(edge.violation)}</span>` : ''}
+    ${edge.via_port ? `<br><span class="muted">through port ${esc(edge.via_port)}</span>` : ''}
+    <br><span class="muted">static ${edge.static} · tests ${synthetic ? synthetic.count : 0}`
+    + (live ? ` · live ${live.count}, p95 ${ms(live.p95_ms)}, ${pct(live.errors, live.count)} err` : '') + `</span></div>`;
+}
+
+function showEdge(edge) {
+  const rows = edge.leaves.filter(leaf => leaf.kind !== 'implements' || edge.leaves.length === edge.implementations);
+  document.getElementById('details').innerHTML = `
+    <h3>${esc(byId.get(edge.src).name)} → ${esc(byId.get(edge.dst).name)}</h3>
+    <div class="muted">${edge.imports} imports · ${edge.calls} static call sites · ${edge.synthetic.count} calls in tests ·
+      ${edge.live.count} live calls${edge.live.count ? `, p95 ${ms(edge.live.p95)}, ${pct(edge.live.errors, edge.live.count)} errors` : ''}</div>
+    <h2>Underlying edges (${rows.length})</h2>${rows.map(leafRow).join('')}`;
+}
+
+async function showNode(id) {
+  const node = byId.get(id);
+  const location = node.path ? `${node.path.split('/src/').pop()}${node.line_start ? `:${node.line_start}-${node.line_end}` : ''}` : '';
+  let stats = '';
+  const rows = [];
+  for (const source of ['synthetic', 'live']) {
+    for (const [route, stat] of Object.entries(node.stats?.[source] || {})) {
+      if (route === '*' && Object.keys(node.stats[source]).length > 2) continue;
+      if (route === '*') continue;
+      rows.push(`<tr><td>${source === 'synthetic' ? 'tests' : 'live'}</td><td>${esc(route)}</td>
+        <td class="num">${stat.calls}</td><td class="num">${stat.errors}</td><td class="num">${ms(stat.p95_ms)}</td></tr>`);
+    }
+  }
+  if (rows.length) stats = `<h2>Runtime</h2><table><tr><th></th><th>request</th><th>calls</th><th>errors</th><th>p95</th></tr>${rows.join('')}</table>`;
+  const touching = rolledEdges().filter(edge => edge.src === id || edge.dst === id);
+  const list = (title, edges, other) => edges.length ? `<h2>${title} (${edges.length})</h2>` + edges.map(edge =>
+    `<div class="item" data-select="${esc(edge[other])}"><code>${esc(edge[other])}</code>
+     ${edge.violation ? `<span class="tag" style="color:${css('--violation')}">breaks ${esc(edge.violation)}</span>` : ''}</div>`).join('') : '';
+  const details = document.getElementById('details');
+  details.innerHTML = `
+    <h3>${esc(node.title || node.name)}</h3>
+    <div><code>${esc(node.id)}</code></div>
+    <div class="muted">${node.kind}${node.layer ? ` · layer ${esc(node.layer)}` : ''}${node.is_protocol ? ' · protocol' : ''}</div>
+    ${location ? `<div class="muted">${esc(location)}</div>` : ''}
+    ${node.summary ? `<p>${esc(node.summary)}${node.label_stale ? ' <span class="muted">(code changed since this was written)</span>' : ''}</p>` : ''}
+    ${stats}
+    ${list('Uses', touching.filter(e => e.src === id), 'dst')}
+    ${list('Used by', touching.filter(e => e.dst === id), 'src')}
+    <div id="source"></div>`;
+  if (node.path && node.kind !== 'package') {
+    const response = await fetch('/api/source?id=' + encodeURIComponent(id));
+    if (response.ok && state.selected === id) {
+      document.getElementById('source').innerHTML = `<h2>Source</h2><pre>${esc((await response.json()).source)}</pre>`;
+    }
+  }
+}
+
+function showFindings(title, edges) {
+  document.getElementById('details').innerHTML = `<h3>${title}</h3>` + (edges.map(leafRow).join('') || '<p class="muted">None.</p>');
+}
+
+function drawSidebar() {
+  const count = status => G.edges.filter(edge => edge.status === status);
+  const findings = [
+    ['Layer violations', G.edges.filter(edge => edge.violation), 'layers'],
+    ['Runtime-only calls', count('runtime_only'), 'diff'],
+    ['Static-only calls', count('static_only'), 'diff'],
+  ];
+  const box = document.getElementById('findings');
+  box.innerHTML = '';
+  for (const [title, edges, mode] of findings) {
+    const button = document.createElement('button');
+    button.className = 'finding';
+    button.innerHTML = `<b>${edges.length}</b> ${title.toLowerCase()}`;
+    button.onclick = () => { setMode(mode); showFindings(title, edges); };
+    box.appendChild(button);
+  }
+  document.getElementById('producers').innerHTML = G.producers.map(producer =>
+    `<div><b>${esc(producer.source)}</b> @ ${esc(producer.commit_sha.slice(0, 10))}<br>${esc(producer.info || '')}</div>`).join('')
+    + (G.nodes.some(node => node.title) ? '' : '<div>labels: not generated yet</div>');
+  const select = document.getElementById('route');
+  const current = select.value;
+  select.innerHTML = '<option value="">All requests</option>' + G.routes.map(route => `<option>${esc(route)}</option>`).join('');
+  select.value = current;
+  document.getElementById('node-ids').innerHTML = G.nodes.filter(node => node.kind !== 'group')
+    .map(node => `<option value="${esc(node.id)}">`).join('');
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  document.querySelector(`input[name=mode][value=${mode}]`).checked = true;
+  draw({ fit: true });
+}
+
+function select(id) {
+  reveal(id);
+  state.selected = id;
+  draw({ fit: true });
+  showNode(id);
+}
+
+async function load() {
+  index(await (await fetch('/api/graph')).json());
+  drawSidebar();
+}
+
+async function start() {
+  cy = cytoscape({
+    container: document.getElementById('cy'),
+    wheelSensitivity: 0.25,
+    style: [
+      { selector: 'node', style: {
+          label: 'data(label)', 'text-wrap': 'wrap', 'font-size': 11, color: css('--text'),
+          'font-family': 'system-ui, sans-serif', 'background-color': 'data(bg)', 'border-color': 'data(line)',
+          'border-width': 'data(border)', 'border-style': 'data(borderStyle)', shape: 'data(shape)',
+          opacity: 'data(opacity)' } },
+      { selector: 'node.closed', style: { width: 'data(w)', height: 'data(h)', 'text-valign': 'center', 'text-halign': 'center' } },
+      { selector: 'node.open', style: { 'text-valign': 'top', 'text-halign': 'center', 'text-margin-y': -4,
+          padding: PAD, 'background-opacity': 0.35, 'font-weight': 600 } },
+      { selector: 'edge', style: {
+          width: 'data(width)', 'line-color': 'data(color)', 'target-arrow-color': 'data(color)',
+          'target-arrow-shape': 'triangle', 'arrow-scale': 0.9, 'curve-style': 'bezier', 'line-style': 'data(line)',
+          opacity: 'data(opacity)', label: 'data(label)', 'font-size': 10, color: css('--text'),
+          'text-background-color': css('--bg'), 'text-background-opacity': 0.9, 'text-background-padding': 2 } },
+      { selector: ':selected', style: { 'overlay-color': css('--accent'), 'overlay-opacity': 0.18, 'overlay-padding': 4 } },
+    ],
+  });
+  cy.on('tap', 'node', event => { state.selected = event.target.id(); showNode(state.selected); });
+  cy.on('tap', 'edge', event => { state.selected = event.target.id(); showEdge(event.target.data('rolled')); });
+  cy.on('dbltap', 'node', event => {
+    const id = event.target.id();
+    if (!kids(id).length) return;
+    state.expanded.has(id) ? state.expanded.delete(id) : state.expanded.add(id);
+    draw();
+  });
+
+  await load();
+  setDepth('package');
+  draw({ fit: true });
+
+  document.querySelectorAll('input[name=mode]').forEach(input => input.onchange = () => setMode(input.value));
+  document.getElementById('route').onchange = event => { state.route = event.target.value; draw(); };
+  document.querySelectorAll('button[data-depth]').forEach(button =>
+    button.onclick = () => { setDepth(button.dataset.depth); draw({ fit: true }); });
+  document.getElementById('fit').onclick = () => cy.fit(undefined, 30);
+  document.getElementById('search').onchange = event => { if (byId.has(event.target.value)) select(event.target.value); };
+  document.getElementById('details').onclick = event => {
+    const item = event.target.closest('.item');
+    if (!item) return;
+    if (item.dataset.select) select(item.dataset.select);
+    if (item.dataset.reveal) { reveal(item.dataset.also); select(item.dataset.reveal); }
+  };
+  setInterval(async () => { if (state.mode === 'live') { await load(); draw(); } }, 3000);
+}
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "code-graph": {
+      "command": "uv",
+      "args": ["run", "observer", "mcp"]
+    }
+  }
+}
