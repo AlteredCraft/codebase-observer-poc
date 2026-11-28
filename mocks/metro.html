@@ -9,6 +9,7 @@
 <style>
 /* Layout: signage header, lines board on the left, the map sheet in the centre with the ride dock under it, a reading panel on the right. */
 :root {
+  --bar: #131a2b; --bar-ink: #f6f7f4;
   --sheet: #f6f7f4; --panel: #ffffff; --raise: #eef0ec; --ink: #131a2b; --ink2: #47506a; --ink3: #7a8398;
   --rule: #d7dbd3; --zone-a: #e9ece6; --zone-b: #e1e6de; --zone-c: #ebe9e2; --zone-d: #e3e8ea;
   --accent: #1b2f7a; --accent-ink: #ffffff; --accent-soft: #e3e8f7;
@@ -23,7 +24,9 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --sheet: #0c1120; --panel: #121a2d; --raise: #19233b; --ink: #e8ecf6; --ink2: #aab3c9; --ink3: #76819c;
+    --bar: #05080f; --bar-ink: #e8ecf6;
+    --bar: #05080f; --bar-ink: #e8ecf6;
+  --sheet: #0c1120; --panel: #121a2d; --raise: #19233b; --ink: #e8ecf6; --ink2: #aab3c9; --ink3: #76819c;
     --rule: #25304b; --zone-a: #121a2e; --zone-b: #151f36; --zone-c: #171c30; --zone-d: #101d31;
     --accent: #ffcf5a; --accent-ink: #1b1400; --accent-soft: #2b2a1f;
     --good: #58c98a; --warn: #f0a93b; --bad: #ff6b6b; --none: #76819c;
@@ -36,6 +39,7 @@
   }
 }
 :root[data-theme="dark"] {
+  --bar: #05080f; --bar-ink: #e8ecf6;
   --sheet: #0c1120; --panel: #121a2d; --raise: #19233b; --ink: #e8ecf6; --ink2: #aab3c9; --ink3: #76819c;
   --rule: #25304b; --zone-a: #121a2e; --zone-b: #151f36; --zone-c: #171c30; --zone-d: #101d31;
   --accent: #ffcf5a; --accent-ink: #1b1400; --accent-soft: #2b2a1f;
@@ -49,6 +53,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body { margin: 0; background: var(--sheet); color: var(--ink); font: 14px/1.4 var(--font); overflow: hidden; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
@@ -57,18 +62,18 @@ h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 code, .mono { font-family: var(--mono); font-size: .92em; }
 
-.app { height: 100%; display: grid; grid-template-columns: 264px minmax(0, 1fr) 356px; grid-template-rows: auto minmax(0, 1fr); }
+.app { height: 100%; display: grid; grid-template-columns: 244px minmax(0, 1fr) 336px; grid-template-rows: auto minmax(0, 1fr); }
 
 /* header */
-.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--ink); color: var(--sheet);
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--bar); color: var(--bar-ink); border-bottom: 1px solid var(--rule);
   padding-block: 9px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .brand { display: flex; align-items: center; gap: 10px; }
 .roundel { width: 26px; height: 26px; border-radius: 50%; border: 5px solid var(--l7); position: relative; flex: none; }
-.roundel::after { content: ""; position: absolute; left: -9px; right: -9px; top: 4px; height: 8px; background: var(--sheet); }
+.roundel::after { content: ""; position: absolute; left: -9px; right: -9px; top: 4px; height: 8px; background: var(--bar-ink); }
 .brand h1 { font-size: 18px; font-weight: 800; letter-spacing: .01em; }
-.chip { font: 600 12px var(--mono); padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--sheet) 35%, transparent); border-radius: 3px; }
+.chip { font: 600 12px var(--mono); padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--bar-ink) 35%, transparent); border-radius: 3px; }
 .mocknote { font-size: 12px; opacity: .78; flex: 1 1 260px; min-width: 0; }
-.top .hbtn { font-weight: 700; font-size: 13px; padding: 5px 12px; border-radius: 3px; background: var(--sheet); color: var(--ink); }
+.top .hbtn { font-weight: 700; font-size: 13px; padding: 5px 12px; border-radius: 3px; background: var(--bar-ink); color: var(--bar); }
 
 /* rail */
 .rail { background: var(--panel); border-right: 1px solid var(--rule); overflow-y: auto; min-height: 0;
@@ -78,13 +83,13 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 .seg button { padding: 6px 4px; text-align: center; font-weight: 700; font-size: 13px; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
 .lines { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
-.lrow { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 9px; row-gap: 1px; width: 100%; padding: 6px 6px; border-radius: 4px; align-items: center; }
+.lrow { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 9px; row-gap: 0; width: 100%; padding: 5px 6px; border-radius: 4px; align-items: center; }
 .lrow:hover { background: var(--raise); }
 .lrow[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--c); }
 .rdl { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; background: var(--c); color: #fff; font: 800 12px/26px var(--font); text-align: center; text-shadow: 0 0 2px rgba(0,0,0,.45); }
-.lname { font: 600 12.5px var(--mono); overflow-wrap: anywhere; }
+.lname { font: 600 11.5px var(--mono); letter-spacing: -.01em; overflow-wrap: anywhere; }
 .lname b { font-weight: 600; color: var(--ink3); }
-.lmeta { font-size: 12px; color: var(--ink2); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.lmeta { font-size: 12px; color: var(--ink2); display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .status { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 11.5px; white-space: nowrap; }
 .status::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
 .s-good { color: var(--good); } .s-warn { color: var(--warn); } .s-bad { color: var(--bad); } .s-none { color: var(--none); }
@@ -103,7 +108,7 @@ body.live .status { font-size: 12.5px; }
 
 /* map drawing */
 .zone { stroke-width: 16; stroke-linejoin: round; }
-.zlab { font: 800 11px var(--font); letter-spacing: .12em; fill: var(--ink3); text-transform: uppercase; }
+.zlab { font: 800 12.5px var(--font); letter-spacing: .12em; fill: var(--ink3); text-transform: uppercase; }
 .ln path { fill: none; stroke: var(--c); stroke-width: var(--w, 4.5px); stroke-linecap: round; stroke-linejoin: round; }
 .hit path { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; pointer-events: stroke; }
 .ln, .st, .term, .tick, .viol, .linkbar { transition: opacity .2s; }
@@ -119,16 +124,16 @@ body.live .status { font-size: 12.5px; }
 .st.closed .cap { fill: var(--sheet); stroke: var(--ink3); stroke-dasharray: 3 3; }
 .st.closed line { stroke: var(--ink3); stroke-width: 1.6; }
 .st.picked .cap { stroke: var(--accent); stroke-width: 3.5; }
-.slab { font: 700 12px var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; stroke-linejoin: round; }
+.slab { font: 700 15px var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; stroke-linejoin: round; }
 .st.closed .slab { fill: var(--ink3); font-weight: 600; }
-.ssub { font: 600 10px var(--font); fill: var(--ink3); paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; }
+.ssub { font: 600 11.5px var(--font); fill: var(--ink3); paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; }
 .term { cursor: pointer; }
 .term circle { fill: var(--c); stroke: var(--station); stroke-width: 2; }
 .term .num { font: 800 9.5px var(--font); fill: #fff; text-anchor: middle; }
-.tlab { font: 600 11px var(--mono); fill: var(--ink); text-anchor: end; paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; }
+.tlab { font: 600 12px var(--mono); fill: var(--ink); text-anchor: end; paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; }
 .tlab .m { fill: var(--ink3); }
 .viol path { fill: none; stroke: var(--viol); stroke-width: 3; stroke-dasharray: 7 5; stroke-linejoin: round; }
-.viol text { font: 800 10px var(--font); letter-spacing: .08em; fill: var(--viol); text-transform: uppercase; paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; }
+.viol text { font: 800 11px var(--font); letter-spacing: .08em; fill: var(--viol); text-transform: uppercase; paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; }
 .viol.hot path { stroke-width: 5; }
 .unm { fill: none; stroke: var(--unmapped); stroke-width: 2.5; stroke-dasharray: 3 3.5; stroke-linecap: round; }
 .linkbar .o { stroke: var(--station-line); stroke-width: 7; } .linkbar .i { stroke: var(--sheet); stroke-width: 3; }
@@ -154,12 +159,12 @@ body.live .status { font-size: 12.5px; }
 .codebox { background: var(--code-bg); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .codebox h3 { font-size: 12px; font-weight: 700; padding: 5px 10px; color: var(--ink2); border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
 .codebox h3 code { color: var(--ink); }
-.codebox .scroll { overflow: auto; min-height: 0; max-height: 210px; }
+.codebox .scroll { overflow: auto; min-height: 0; height: 176px; }
 .codebox pre { margin: 0; padding: 6px 0; font: 12px/1.5 var(--mono); min-width: max-content; }
 .codebox .r { display: block; padding: 0 12px 0 0; white-space: pre; }
 .codebox .r .n { display: inline-block; width: 38px; text-align: right; padding-right: 10px; color: var(--ink3); user-select: none; }
 .codebox .r.hl { background: var(--hl); box-shadow: inset 3px 0 0 var(--accent); }
-.codebox .note { padding: 10px 12px; font-size: 13px; color: var(--ink2); }
+.codebox .note { padding: 10px 12px; font-size: 13px; color: var(--ink2); max-width: 62ch; }
 .k1 { color: var(--tk-kw); font-weight: 600; } .s1 { color: var(--tk-str); } .c1 { color: var(--tk-com); font-style: italic; }
 .d1 { color: var(--tk-def); font-weight: 600; } .n1 { color: var(--tk-num); } .a1 { color: var(--tk-dec); }
 
@@ -231,7 +236,7 @@ details.fw > summary { cursor: pointer; margin-left: 19px; font-size: 12px; font
   .mapwrap { flex: none; height: 330px; }
   .dock { max-height: none; }
   .code2 { grid-template-columns: 1fr; }
-  .codebox .scroll { max-height: 170px; }
+  .codebox .scroll { height: 150px; }
   .side { border-left: 0; border-top: 2px solid var(--ink); }
   .pane { overflow: visible; padding-left: max(16px, env(safe-area-inset-left, 0px)); }
   .tabs { padding-left: max(8px, env(safe-area-inset-left, 0px)); }
@@ -367,33 +372,33 @@ const neverRan = new Map(D.findings.never_ran.map(f => [f.id, f]));
 /* ---------- stations ---------- */
 const P = 7, HW = 9, CH = 8;
 const POS = {
-  'relay.api.code_attributes': { x: 250, y: 176, lab: ['s', -9, -14] },
-  'relay.api.deps': { x: 320, y: 176, lab: ['b'] },
-  'relay.telemetry': { x: 250, y: 326, lab: ['r'], sub: 'outside the zones' },
-  'relay.api.routes_registry': { x: 430, y: 64, lab: ['t'] },
-  'relay.api.schemas': { x: 430, y: 150, lab: ['r'] },
-  'relay.api.routes_events': { x: 430, y: 225, lab: ['s', -6, -12] },
-  'relay.api.app': { x: 430, y: 262, lab: ['r'] },
-  'relay.api.routes_deliveries': { x: 430, y: 314, lab: ['b'] },
-  'relay.bootstrap': { x: 320, y: 420, lab: ['r'], sub: 'start-up' },
-  'relay.services.replay': { x: 520, y: 256, lab: ['l'] },
-  'relay.services.ingest': { x: 610, y: 225, lab: ['t'] },
-  'relay.services.stats': { x: 610, y: 362, lab: ['b'] },
-  'relay.services.delivery': { x: 710, y: 300, lab: ['b'] },
-  'relay.services.registry': { x: 840, y: 64, lab: ['t'] },
-  'relay.adapters.sqlite.registry': { x: 1010, y: 64, lab: ['t'] },
-  'relay.adapters.system': { x: 1010, y: 156, lab: ['r'] },
-  'relay.adapters.sqlite.events': { x: 1010, y: 222, lab: ['r', 0, 16] },
-  'relay.adapters.sqlite.deliveries': { x: 1010, y: 300, lab: ['r', 0, 18] },
-  'relay.adapters.transport': { x: 1010, y: 366, lab: ['r'] },
-  'relay.adapters.sqlite.db': { x: 1130, y: 176, lab: ['t'] },
-  'relay.domain.errors': { x: 900, y: 440, lab: ['r'] },
-  'relay.domain.transforms': { x: 900, y: 500, lab: ['r', 14, 0] },
-  'relay.domain.matching': { x: 690, y: 500, lab: ['t'] },
-  'relay.domain.signing': { x: 690, y: 540, lab: ['b'] },
-  'relay.domain.retry': { x: 800, y: 540, lab: ['b'] },
-  'relay.domain.models': { x: 880, y: 556, lab: ['l'] },
-  'relay.domain.ports': { x: 930, y: 556, lab: ['r'] },
+  'relay.api.code_attributes': { x: 232, y: 210, lab: ['s', 0, -14] },
+  'relay.api.deps': { x: 296, y: 210, lab: ['b'] },
+  'relay.telemetry': { x: 232, y: 384, lab: ['l', 0, -6], sub: 'outside the zones' },
+  'relay.api.routes_registry': { x: 426, y: 64, lab: ['t'] },
+  'relay.api.schemas': { x: 426, y: 160, lab: ['r', 0, -6] },
+  'relay.api.routes_events': { x: 426, y: 259, lab: ['s', -6, -12] },
+  'relay.api.app': { x: 426, y: 310, lab: ['b', 0, -1] },
+  'relay.api.routes_deliveries': { x: 426, y: 374, lab: ['b'] },
+  'relay.bootstrap': { x: 330, y: 506, lab: ['r', 0, -6], sub: 'closed: start-up only' },
+  'relay.services.replay': { x: 516, y: 300, lab: ['b', -29, 0] },
+  'relay.services.ingest': { x: 586, y: 259, lab: ['t'] },
+  'relay.services.stats': { x: 586, y: 430, lab: ['b'] },
+  'relay.services.delivery': { x: 686, y: 360, lab: ['b', -26, 0] },
+  'relay.services.registry': { x: 806, y: 64, lab: ['t'] },
+  'relay.adapters.sqlite.registry': { x: 966, y: 64, lab: ['t'] },
+  'relay.adapters.system': { x: 966, y: 180, lab: ['r'] },
+  'relay.adapters.sqlite.events': { x: 966, y: 259, lab: ['sb', 12, -2], name: 'events', sub: 'sqlite' },
+  'relay.adapters.sqlite.deliveries': { x: 966, y: 360, lab: ['s', 12, -26], name: 'deliveries', sub: 'sqlite' },
+  'relay.adapters.transport': { x: 966, y: 432, lab: ['r'] },
+  'relay.adapters.sqlite.db': { x: 1136, y: 210, lab: ['s', -6, -13] },
+  'relay.domain.errors': { x: 871, y: 520, lab: ['r'] },
+  'relay.domain.transforms': { x: 871, y: 590, lab: ['r', 14, 0] },
+  'relay.domain.matching': { x: 666, y: 590, lab: ['t'] },
+  'relay.domain.signing': { x: 666, y: 640, lab: ['b'] },
+  'relay.domain.retry': { x: 766, y: 640, lab: ['b'] },
+  'relay.domain.models': { x: 862, y: 664, lab: ['l', 0, -6] },
+  'relay.domain.ports': { x: 918, y: 664, lab: ['r', 0, -6] },
 };
 const ST = new Map();
 let spare = 0;
@@ -404,12 +409,12 @@ for (const n of D.nodes) {
   const hasCode = (kids.get(n.id) || []).length > 0;
   if (!lines.length && !hasCode) continue;           // empty __init__ files are not stations
   const pos = POS[n.id] || { x: 520 + 60 * (spare++), y: 610, lab: ['b'] };
-  ST.set(n.id, { id: n.id, node: n, x: pos.x, y: pos.y, lab: pos.lab, sub: pos.sub, lines, closed: !lines.length, zone: zoneOf(n.id),
+  ST.set(n.id, { id: n.id, node: n, x: pos.x, y: pos.y, lab: pos.lab, sub: pos.sub, name: pos.name, lines, closed: !lines.length, zone: zoneOf(n.id),
     live: descend(n.id).some(f => f.stats && f.stats.live) });
 }
 function descend(id) { const out = []; (function walk(p) { for (const c of kids.get(p) || []) { if (c.kind === 'function') out.push(c); walk(c.id); } })(id); return out; }
-const midY = LINES.length ? 176 + (LINES.length - 1) * P / 2 : 218;
-LINES.forEach(L => ST.set(L.tid, { id: L.tid, terminus: true, x: 150, y: midY + (L.i - (LINES.length - 1) / 2) * 19, lines: [L.i] }));
+const midY = 210 + (LINES.length - 1) * P / 2;
+LINES.forEach(L => ST.set(L.tid, { id: L.tid, terminus: true, x: 135, y: midY + (L.i - (LINES.length - 1) / 2) * 22, lines: [L.i] }));
 const slotY = (st, i) => st.y + Math.max(0, st.lines.indexOf(i)) * P;
 const capTop = st => st.y - 6, capBot = st => st.y + (Math.max(1, st.lines.length) - 1) * P + 6;
 
@@ -467,23 +472,23 @@ const lineG = [], termG = [];
 let trainG, ringEl, violG;
 function draw() {
   const zones = [
-    ['api', 'Zone 1 · API', 'M222,40H470V388H352V300H222Z', 'var(--zone-a)', 226, 30],
-    ['services', 'Zone 2 · Services', 'M494,40H872V392H494Z', 'var(--zone-b)', 498, 30],
-    ['adapters', 'Zone 3 · Adapters', 'M980,40H1168V398H980Z', 'var(--zone-d)', 984, 30],
-    ['domain', 'Zone 4 · Domain', 'M660,424H1000V578H660Z', 'var(--zone-c)', 664, 594],
+    ['api', 'Zone 1: API', 'M206,40H472V440H338V330H206Z', 'var(--zone-a)', 210, 28],
+    ['services', 'Zone 2: Services', 'M498,40H838V462H498Z', 'var(--zone-b)', 502, 28],
+    ['adapters', 'Zone 3: Adapters', 'M938,40H1176V470H938Z', 'var(--zone-d)', 942, 28],
+    ['domain', 'Zone 4: Domain', 'M638,502H990V684H638Z', 'var(--zone-c)', 642, 708],
   ];
   const zg = el('g', {});
   for (const z of zones) { el('path', { class: 'zone', d: z[2], fill: z[3], stroke: z[3] }, zg); el('text', { class: 'zlab', x: z[4], y: z[5] }, zg, z[1]); }
-  el('text', { class: 'zlab', x: 150, y: 76, 'text-anchor': 'end' }, zg, 'Termini · HTTP routes');
-  el('text', { class: 'zlab', x: 232, y: 470 }, zg, 'Outside the zones');
+  el('text', { class: 'zlab', x: 144, y: 96, 'text-anchor': 'end' }, zg, 'Termini: HTTP routes');
+  el('text', { class: 'zlab', x: 232, y: 500, 'text-anchor': 'middle' }, zg, 'Outside the zones');
 
   // the import that breaks the layer contract
   const rp = ST.get('relay.services.replay'), tr = ST.get('relay.adapters.transport');
   violG = el('g', { class: 'viol' });
   if (rp && tr) {
-    const y0 = capBot(rp), yb = 406, y1 = capBot(tr);
+    const y0 = capBot(rp), yb = 482, y1 = capBot(tr);
     el('path', { d: `M${rp.x},${y0}V${yb - 8}L${rp.x + 8},${yb}H${tr.x - 8}L${tr.x},${yb - 8}V${y1}` }, violG);
-    el('text', { x: 740, y: yb + 3.5, 'text-anchor': 'middle' }, violG, 'Engineering track against zone rules');
+    el('text', { x: tr.x + 14, y: y1 + 14 }, violG, 'Against zone rules');
     el('title', {}, violG, 'relay.services.replay imports relay.adapters.transport. Services may not import adapters.');
   }
 
@@ -518,9 +523,10 @@ function draw() {
     else if (lab[0] === 'b') y = bot + 16 + dy;
     else if (lab[0] === 'r') { x = st.x + 15 + dx; y = mid + 4 + dy; anchor = 'start'; }
     else if (lab[0] === 'l') { x = st.x - 15 + dx; y = mid + 4 + dy; anchor = 'end'; }
+    else if (lab[0] === 'sb') { y = bot + 16 + dy; anchor = 'start'; }
     else { y = top + dy; anchor = 'start'; }
-    el('text', { class: 'slab', x, y, 'text-anchor': anchor }, g, stationName(st.id));
-    if (st.sub || st.closed) el('text', { class: 'ssub', x, y: y + 12, 'text-anchor': anchor }, g, st.sub || 'closed');
+    el('text', { class: 'slab', x, y, 'text-anchor': anchor }, g, st.name || stationName(st.id));
+    if (st.sub || st.closed) el('text', { class: 'ssub', x, y: y + 13, 'text-anchor': anchor }, g, st.sub || 'closed');
     el('title', {}, g, short(st.id) + (st.node.title ? ': ' + st.node.title : ''));
     st.g = g;
   }
@@ -535,7 +541,7 @@ function draw() {
   for (const L of LINES) {
     const t = ST.get(L.tid);
     const g = el('g', { class: 'term' + (L.live ? '' : ' nolive'), 'data-line': L.i, style: '--c:' + L.color, tabindex: 0, role: 'button', 'aria-label': 'Line ' + L.route }, tLayer);
-    const tx = el('text', { class: 'tlab', x: t.x - 14, y: t.y + 3.8 }, g);
+    const tx = el('text', { class: 'tlab', x: t.x - 14, y: t.y + 4.2 }, g);
     el('tspan', { class: 'm' }, tx, L.method + ' '); el('tspan', {}, tx, L.path);
     el('circle', { cx: t.x, cy: t.y, r: 8.5 }, g);
     el('text', { class: 'num', x: t.x, y: t.y + 3.4 }, g, L.i + 1);
@@ -600,8 +606,8 @@ function renderBoard() {
   $('#boardtitle').textContent = live ? 'Service status' : 'Lines';
   $('#lines').innerHTML = LINES.map(L => {
     const meta = live
-      ? (L.live ? `<span>${plural(L.live.count, 'live request')}</span><span>p95 ${ms(L.live.p95_ms)}</span>` : '<span>not in the live run</span>')
-      : `<span>${plural(L.steps.length, 'stop')}</span><span>${plural(L.reqs, 'test request')}</span>`;
+      ? (L.live ? `<span>${L.live.count} live, p95 ${ms(L.live.p95_ms)}</span>` : '')
+      : `<span title="${plural(L.reqs, 'test request')}">${plural(L.steps.length, 'stop')}, ${L.reqs} req</span>`;
     return `<li><button type="button" class="lrow" data-line="${L.i}" aria-pressed="${state.sel === L.i}" style="--c:${L.color}">
       <span class="rdl">${L.i + 1}</span><span class="lname"><b>${esc(L.method)}</b> ${esc(L.path)}</span>
       <span class="lmeta">${meta}<span class="status s-${L.status}">${STATUS[L.status]}</span></span></button></li>`;
@@ -679,7 +685,7 @@ function renderRide() {
   bits.push(others > 0 ? 'Change here for ' + plural(others, 'other line') : 'Only this line stops here');
   bits.push(plural(s.count, 'call') + ' in tests' + (s.errors ? ', raised in ' + s.errors : ''));
   if (s.repeat) bits.push('Reached again, already shown above');
-  banner.innerHTML = `<span class="sq"></span><div class="txt"><div class="k">This stop</div><div class="fn">${esc(fnName(s.id))}</div><div class="sub">${bits.map(esc).join(' · ')}</div></div>`;
+  banner.innerHTML = `<span class="sq"></span><div class="txt"><div class="k">This stop</div><div class="fn">${esc(fnName(s.id))}</div><div class="sub">${bits.map(esc).join('. ')}.</div></div>`;
   const caller = byId.get(s.caller);
   if (!caller || caller.kind === 'route') {
     $('#codeA').innerHTML = `<h3>Called by the framework</h3><div class="note">${s.kind === 'route'
@@ -747,7 +753,7 @@ function paneGuide() {
   const all = [...funcLines.entries()].map(([id, s]) => ({ id, n: s.size })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
   const every = all.filter(f => f.n === LINES.length), rest = all.filter(f => f.n < LINES.length && f.n > 1).slice(0, 7);
   const longest = LINES.slice().sort((a, b) => b.steps.length - a.steps.length)[0];
-  const row = f => `<button type="button" class="rowbtn" data-st="${esc(moduleOf(f.id))}"><span class="t">${esc(fnName(f.id))}</span><span class="s">${esc(stationName(moduleOf(f.id)))} station · ${f.n} of ${LINES.length} lines ${dots(funcLines.get(f.id))}</span></button>`;
+  const row = f => `<button type="button" class="rowbtn" data-st="${esc(moduleOf(f.id))}"><span class="t">${esc(fnName(f.id))}</span><span class="s">${esc(stationName(moduleOf(f.id)))} station, ${f.n} of ${LINES.length} lines ${dots(funcLines.get(f.id))}</span></button>`;
   return `<h2>Every route is a line. The code it runs is where it stops.</h2>
     <p class="lead">${LINES.length} lines cross ${[...ST.values()].filter(s => !s.terminus && !s.closed).length} stations. Pick a line to see what a request does in order, or a station to see who shares it.</p>
     <button type="button" class="cta" data-line="${longest.i}">Start with ${esc(longest.route)}<small>The longest line: ${longest.steps.length} stops through all four zones.</small></button>
@@ -806,7 +812,7 @@ function paneLine() {
   const after = end < steps.length ? `<details class="fw"${state.k >= end ? ' open' : ''}><summary>After the handler: ${plural(steps.length - end, 'framework stop')}</summary><ol>${range(end, steps.length)}</ol></details>` : '';
   const live = L.live ? `${plural(L.live.count, 'live request')}, p95 ${ms(L.live.p95_ms)}` : 'no live data';
   return `<div class="ldhead" style="--c:${L.color}"><span class="rdl">${L.i + 1}</span><div><h2 class="mono">${esc(L.route)}</h2>
-      <p style="margin-top:2px">${plural(steps.length, 'stop')} · ${plural(L.mods.size, 'station')} · ${plural(L.reqs, 'test request')} · ${live} <span class="status s-${L.status}">${STATUS[L.status]}</span></p></div></div>
+      <p style="margin-top:2px">${plural(steps.length, 'stop')} at ${plural(L.mods.size, 'station')}. ${plural(L.reqs, 'test request')}; ${live}. <span class="status s-${L.status}">${STATUS[L.status]}</span></p></div></div>
     <div class="strip" style="--c:${L.color}">${before}${main}${after}</div>
     <p>Dots at the end of a stop are the other lines that stop at the same function. Click a stop to put the train there.</p>`;
 }
@@ -831,7 +837,7 @@ function paneStation() {
   };
   const viol = D.findings.violations.filter(v => v.src === st.id || v.dst === st.id);
   const unm = D.findings.runtime_only.filter(v => moduleOf(v.src) === st.id);
-  return `<div class="eyebrow">${esc(ZONE_NAME[st.zone])}${st.zone === 'outside' ? '' : ' zone'} · station</div>
+  return `<div class="eyebrow">Station, ${esc(ZONE_NAME[st.zone]).toLowerCase()}${st.zone === 'outside' ? '' : ' zone'}</div>
     <h2 class="mono">${esc(short(st.id))}</h2>
     ${n.title ? `<p class="lead"><b>${esc(n.title)}.</b> ${esc(n.summary || '')}</p>` : ''}
     ${st.closed ? `<p><span class="tag closed">closed station</span> ${esc(stationReason(st))}</p>` : `<h3>${plural(st.lines.length, 'line')} stop here</h3>${chips(st.lines)}`}
@@ -855,7 +861,7 @@ function paneNotices() {
   out.push('<h3>Closed stations</h3><div class="rows">' + [...ST.values()].filter(s => s.closed).map(s => item(`data-st="${esc(s.id)}"`, '<span class="tag closed">no line stops</span>',
     esc(short(s.id)), esc(stationReason(s)))).join('') + '</div>');
   out.push(`<h3>Track without service</h3><p>${F.static_only.length} calls the static map has that no test request made. Most lead to the closed platforms above.</p><div class="rows">` +
-    F.static_only.map(v => item(`data-st="${esc(moduleOf(v.src))}"`, '', `${esc(fnName(v.src))} to ${esc(fnName(v.dst))}`, `${esc(stationName(moduleOf(v.src)))} line ${v.line == null ? 'unknown' : v.line} · static only`)).join('') + '</div>');
+    F.static_only.map(v => item(`data-st="${esc(moduleOf(v.src))}"`, '', `${esc(fnName(v.src))} to ${esc(fnName(v.dst))}`, `${esc(stationName(moduleOf(v.src)))} station, line ${v.line == null ? 'unknown' : v.line}`)).join('') + '</div>');
   const svc = LINES.filter(L => L.status === 'bad' || L.status === 'warn');
   out.push('<h3>Service status, live run</h3><div class="rows">' + svc.map(L => item(`data-line="${L.i}" data-lens="live"`, `<span class="status s-${L.status}">${STATUS[L.status]}</span>`,
     esc(L.route), `p95 ${ms(L.live.p95_ms)} over ${plural(L.live.count, 'live request')}. Worst stop failed on ${(L.worst * 100).toFixed(0)}% of its calls.`)).join('') + '</div>');
