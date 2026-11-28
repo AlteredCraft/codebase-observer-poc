@@ -9,7 +9,7 @@ nothing in `src/` depends on this directory.
 |---|---|
 | `atlas.html` | The traditional three-pane tool at higher fidelity. Layer lanes, module cards that expand into functions, three lenses (structure, tests vs static, live traffic), step-through of one request, guided tours, a reader with source. |
 | `metro.html` | HTTP routes as metro lines. Modules are stations, shared code is an interchange, layers are zones. Pick a line and ride the request stop by stop with the call site next to the callee. |
-| `depths.html` | A dungeon crawler (WASD) with fog of war. Rooms are modules, depth is the contract layer, exits are module dependencies, routes are quests, findings are discoveries. What you have not visited stays dark. |
+| `recon.html` | A strategy-game style survey with a shroud. One continuous world: layers are territories, modules are bases, functions are buildings, and module dependencies are the only roads the rover can drive. The shroud lifts for good where the rover has been. Routes are missions with waypoints in call order; findings are intel. |
 
 ## Open one
 
@@ -31,7 +31,7 @@ directory and nothing else local (fonts come from Google Fonts).
   `export_data.py` orders siblings by the line of the call site. A real
   version of any of these views would need call order from the trace pass.
 - **Hand-placed:** station positions in `metro.html` are tuned for `relay`.
-  `atlas.html` and `depths.html` lay themselves out from the data.
+  `atlas.html` and `recon.html` lay themselves out from the data.
 
 ## Regenerate the data
 
@@ -48,5 +48,9 @@ uv run python mocks/export_data.py
   is fitted.
 - `metro.html`: the all-lines view has crossings left of the adapters zone;
   the train marker moves in a straight line between stations.
-- `depths.html`: exits move you straight to the destination room (no
-  corridors); fog is per room, not per tile; quest stops can tick out of order.
+- `recon.html`: conduit and violation lanes share highway geometry for part of
+  their path; signposts crowd the highways at the default zoom; an order given
+  mid-drive waits until the rover reaches the next base.
+
+`recon.html` replaced an earlier roguelike version of the same idea
+(`depths.html`: ASCII rooms, one floor per layer). It is in the git history.

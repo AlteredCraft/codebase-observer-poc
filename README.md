@@ -168,8 +168,8 @@ Approach:
   to see something. It will not scale to hundreds of modules as is. It also
   works as a search tool more than as a way to explore and learn a codebase.
   [`mocks/`](mocks/README.md) holds three interactive design mocks that try
-  other directions (a higher-fidelity map, routes as metro lines, a dungeon
-  crawler with fog of war). They are sketches on a data snapshot; no
+  other directions (a higher-fidelity map, routes as metro lines, a
+  strategy-game style world with a shroud). They are sketches on a data snapshot; no
   direction has been chosen.
 - **The sample app.** `relay` was written to contain findings. Pointing
   `observer` at a real codebase is the obvious next test and has not been done.
