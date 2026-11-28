@@ -165,7 +165,12 @@ Approach:
   `@traced`. Whether to instrument by hand, by sampling profiler, or with
   `sys.monitoring` in production is open.
 - **The view.** A custom layered layout in one HTML file was the fastest way
-  to see something. It will not scale to hundreds of modules as is.
+  to see something. It will not scale to hundreds of modules as is. It also
+  works as a search tool more than as a way to explore and learn a codebase.
+  [`mocks/`](mocks/README.md) holds three interactive design mocks that try
+  other directions (a higher-fidelity map, routes as metro lines, a dungeon
+  crawler with fog of war). They are sketches on a data snapshot; no
+  direction has been chosen.
 - **The sample app.** `relay` was written to contain findings. Pointing
   `observer` at a real codebase is the obvious next test and has not been done.
 - **MCP tool surface.** The eight tools were chosen by guess. No agent has
@@ -185,6 +190,9 @@ State of the repository at handoff:
   `uv run observer check` fail on purpose.
 - `graph.db` is git-ignored and holds layers from the build session. Rebuild
   it with the commands under "Run it" instead of trusting it.
+- `mocks/` holds UI design mocks added after the POC. They are static HTML
+  reading `mocks/data.js`, are not served by `observer serve`, and nothing in
+  `src/` or `tests/` depends on them. See `mocks/README.md`.
 
 How each step was verified, so you know what is and is not proven:
 

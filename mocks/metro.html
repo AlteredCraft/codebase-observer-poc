@@ -25,7 +25,6 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bar: #05080f; --bar-ink: #e8ecf6;
-    --bar: #05080f; --bar-ink: #e8ecf6;
   --sheet: #0c1120; --panel: #121a2d; --raise: #19233b; --ink: #e8ecf6; --ink2: #aab3c9; --ink3: #76819c;
     --rule: #25304b; --zone-a: #121a2e; --zone-b: #151f36; --zone-c: #171c30; --zone-d: #101d31;
     --accent: #ffcf5a; --accent-ink: #1b1400; --accent-soft: #2b2a1f;
@@ -68,8 +67,8 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--bar); color: var(--bar-ink); border-bottom: 1px solid var(--rule);
   padding-block: 9px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .brand { display: flex; align-items: center; gap: 10px; }
-.roundel { width: 26px; height: 26px; border-radius: 50%; border: 5px solid var(--l7); position: relative; flex: none; }
-.roundel::after { content: ""; position: absolute; left: -9px; right: -9px; top: 4px; height: 8px; background: var(--bar-ink); }
+.roundel { width: 14px; height: 28px; border-radius: 7px; border: 2px solid var(--bar-ink); position: relative; flex: none;
+  background: radial-gradient(circle at 50% 22%, var(--l1) 0 2.5px, transparent 3px), radial-gradient(circle at 50% 50%, var(--l8) 0 2.5px, transparent 3px), radial-gradient(circle at 50% 78%, var(--l12) 0 2.5px, transparent 3px); }
 .brand h1 { font-size: 18px; font-weight: 800; letter-spacing: .01em; }
 .chip { font: 600 12px var(--mono); padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--bar-ink) 35%, transparent); border-radius: 3px; }
 .mocknote { font-size: 12px; opacity: .78; flex: 1 1 260px; min-width: 0; }
