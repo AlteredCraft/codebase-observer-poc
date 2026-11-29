@@ -17,6 +17,8 @@ A proof of concept with two packages in `src/`:
 
 `mocks/tour_server.py` is an experiment on top of Atlas: an AG-UI endpoint where Claude writes a tour of the map for a question, each step checked against `graph.db` and sent as a JSON Patch on shared state. It is the one part of `mocks/` with tests (`mocks/test_tour_server.py`, a hand-built graph and a scripted model, no API calls) and its own `mocks` dependency group. When run through this server the page's `data.js` is built from `graph.db`, not read from the snapshot file. `mocks/tour_runs.js` holds kept tours as AG-UI event logs and is rewritten by the server's `POST /tours`.
 
+**Next candidate work: the visual designer.** `docs/visual-designer-prd.md` is a PRD for having an agent draw a proposed implementation on the map before code is written, built on the `tour_server.py` pattern (checked tools writing JSON Patch into AG-UI shared state). It is a proposal: do not start it until the user has answered the decisions it lists. The README section "Handoff for future agents" says where to begin.
+
 ## Commands
 
 ```sh

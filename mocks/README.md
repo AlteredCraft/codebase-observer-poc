@@ -260,6 +260,12 @@ Not decisions, just the order that would get the most information first:
    agent-driven view is worth more work. If it is, the next cheap tests are
    function-level labels (fewer source reads per tour) and a tour of a change
    ("walk me through this diff").
+5. The larger candidate is the visual designer: the same checked-tool
+   mechanism, with tools that propose nodes and edges instead of tour steps,
+   so the agent draws a planned change on the map. It is specified in
+   [`docs/visual-designer-prd.md`](../docs/visual-designer-prd.md), with a
+   one-day prototype that would live here as `designer_server.py` and
+   `designer.html`. It is not started and waits on the owner's decision.
 
 ## Known rough edges
 

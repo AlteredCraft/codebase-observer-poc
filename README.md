@@ -40,6 +40,16 @@ What that means in practice:
   checked against `graph.db`. It lives in `mocks/`, has its own dependency
   group and tests, and changes nothing in `src/`. See
   [`mocks/README.md`](mocks/README.md#ask-atlas-for-a-tour).
+- **The same session investigated a "visual designer" and wrote it up.** The
+  idea: describe a feature in conversation and have an agent draw the proposed
+  implementation on the map before any code exists. It is a proposal with a
+  one-day prototype defined, not started and not decided:
+  [`docs/visual-designer-prd.md`](docs/visual-designer-prd.md).
+
+Where things stand in one paragraph: the six-step POC works on one small
+app; three view mocks exist and none is chosen; an agent can write tours on
+the Atlas mock; the next candidate piece of work is the visual designer
+prototype, which waits on the owner's go-ahead.
 
 See [Open questions](#open-questions) for what is undecided and
 [Handoff for future agents](#handoff-for-future-agents) before changing
@@ -194,6 +204,11 @@ Approach:
   better than hand-written tours, and whether the view should be something an
   agent composes per question, is open. The owner has not yet compared the
   two.
+- **Whether to build the visual designer.** The PRD in
+  [`docs/visual-designer-prd.md`](docs/visual-designer-prd.md) lists five
+  decisions for the owner, starting with go or no-go on the prototype. It
+  assumes the job is steering and reviewing agent-written changes, which is
+  itself one of the undecided jobs under Scope.
 - **Call order in traces.** All three mocks need the order of calls within a
   request and the dataset stores only counts per route. The mocks derive an
   order from call-site line numbers. Whether the trace pass should record it
@@ -208,13 +223,34 @@ Approach:
 Read `CLAUDE.md` first. It has the commands, the architecture, and the rules
 that are easy to break.
 
-State of the repository at handoff:
+### Next piece of work
+
+**The visual designer prototype, if the owner says go.** Everything needed to
+start is in [`docs/visual-designer-prd.md`](docs/visual-designer-prd.md): what
+it is, the tools and their refusal rules, the shape of the shared state, the
+constraints found in the code, the phases, and what counts as done.
+
+- Do not start without the owner's answer to decisions 1 to 3 in the PRD's
+  "Decisions for the owner". The PRD is a proposal.
+- Phase 0 is a second mock in `mocks/` built on `mocks/tour_server.py`. It
+  changes nothing in `src/`. Phase 1 changes the schema and needs a separate
+  go-ahead.
+- Before that, one thing only the owner can do is still open: compare an
+  agent-written tour with the hand-written "Life of a webhook" in the Atlas
+  mock. The result bears on whether an agent-driven view is worth more work.
+
+Other candidates, from `mocks/README.md` "If this continues": record call
+order in the trace pass, add function-level labels, point `observer` at a real
+codebase.
+
+### State of the repository
 
 - The POC as built is the first commit on `main`. The research document it
   came from is in `docs/`; its "build order" list on page 10 is the spec the
   six steps follow.
-- `uv run pytest` passes (65 tests). `uv run lint-imports` and
-  `uv run observer check` fail on purpose.
+- `uv run pytest` passes (65 tests) and `uv run --group mocks pytest mocks`
+  passes (15 tests). `uv run lint-imports` and `uv run observer check` fail on
+  purpose.
 - `graph.db` is git-ignored and holds layers from the build session. Rebuild
   it with the commands under "Run it" instead of trusting it.
 - `mocks/` holds three UI design mocks added in a second session (Atlas,
@@ -227,6 +263,9 @@ State of the repository at handoff:
   `uv run --group mocks python mocks/tour_server.py` and is tested with
   `uv run --group mocks pytest mocks`. Plain `uv run pytest` does not collect
   those tests. Each question to the agent is a paid Claude API call.
+- `docs/` holds the research document the POC came from and the visual
+  designer PRD. The PRD's scripted spike was not kept; the document carries
+  what it established and says which claims no one has tested.
 
 How each step was verified, so you know what is and is not proven:
 
@@ -238,6 +277,8 @@ How each step was verified, so you know what is and is not proven:
 | LLM labels | Cache logic tested with a stub; one real run of 33 labels with `claude-opus-5-5` |
 | Live overlay | Tests with hand-built OTLP payloads; one run of 150 events from a live `relay` |
 | MCP server | One in-process test; one stdio smoke test of three tools |
+| Agent tours (mock) | 15 tests with a scripted model; five real model runs of two questions; page checked in a browser at desktop and 400 px widths |
+| Visual designer | Not built. Investigation with a scripted spike and no model call; see the PRD's "Evidence so far, and its limits" |
 
 Working rules:
 
@@ -247,7 +288,8 @@ Working rules:
   and `observer diff`. The expected result is 4 runtime-only and 11
   static-only edges. A different count means the analysis changed.
 - Do not treat anything under "Open questions" as settled because code for it
-  exists. If a task depends on one of them, ask the user which way to go.
+  exists, or because a document proposes it. If a task depends on one of
+  them, ask the user which way to go.
 - Keep this README's status, open questions and handoff sections current when
   a question gets answered or the state changes.
 
