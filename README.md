@@ -30,6 +30,10 @@ What that means in practice:
   path for `graph.db`; delete it and rebuild.
 - **No decision has been made to continue.** The next step is to look at what
   the POC shows and decide what, if anything, to build.
+- **A second session (2026-11-28 to 29) added UI mocks and stopped there.**
+  Three interactive design mocks of the view are in [`mocks/`](mocks/README.md),
+  with what building them showed. No code in `src/` changed and no direction
+  was chosen.
 
 See [Open questions](#open-questions) for what is undecided and
 [Handoff for future agents](#handoff-for-future-agents) before changing
@@ -132,6 +136,11 @@ Stated as observations from this one app, not as conclusions:
   with edges for an app this small.
 - LLM labels cached by content hash cost nothing on an unchanged second run.
 
+Building the UI mocks added observations about the dataset itself: no call
+order, labels stopping at modules, module dependencies that have no import
+behind them, test-trace "errors" that are expected exceptions. They are
+listed in [`mocks/README.md`](mocks/README.md#what-building-them-showed).
+
 ## Open questions
 
 Scope:
@@ -165,7 +174,19 @@ Approach:
   `@traced`. Whether to instrument by hand, by sampling profiler, or with
   `sys.monitoring` in production is open.
 - **The view.** A custom layered layout in one HTML file was the fastest way
-  to see something. It will not scale to hundreds of modules as is.
+  to see something. It will not scale to hundreds of modules as is, and it
+  works as a search tool more than as a way to explore and learn a codebase.
+  [`mocks/`](mocks/README.md) holds three interactive mocks that try other
+  directions: a higher-fidelity layered map with tours (Atlas), HTTP routes
+  as metro lines (Metro), and a strategy-game style world with a permanent
+  shroud (Recon). The owner found them intriguing and preferred Recon over an
+  earlier dungeon-crawler version, which was dropped. Which of the three, if
+  any, becomes the view is open, and depends on the "who is this for"
+  question above.
+- **Call order in traces.** All three mocks need the order of calls within a
+  request and the dataset stores only counts per route. The mocks derive an
+  order from call-site line numbers. Whether the trace pass should record it
+  is open; see finding 1 in `mocks/README.md`.
 - **The sample app.** `relay` was written to contain findings. Pointing
   `observer` at a real codebase is the obvious next test and has not been done.
 - **MCP tool surface.** The eight tools were chosen by guess. No agent has
@@ -185,6 +206,12 @@ State of the repository at handoff:
   `uv run observer check` fail on purpose.
 - `graph.db` is git-ignored and holds layers from the build session. Rebuild
   it with the commands under "Run it" instead of trusting it.
+- `mocks/` holds three UI design mocks added in a second session (Atlas,
+  Metro, Recon). They are static HTML reading `mocks/data.js`, a snapshot
+  written by `mocks/export_data.py`. They are not served by `observer serve`
+  and nothing in `src/` or `tests/` depends on them. `mocks/README.md` has
+  their status, what building them showed, and a suggested order of next
+  steps. Work stopped there on 2026-11-29 with no direction chosen.
 
 How each step was verified, so you know what is and is not proven:
 

@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Observer Metro</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;800&family=Overpass+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: signage header, lines board on the left, the map sheet in the centre with the ride dock under it, a reading panel on the right. */
+:root {
+  --bar: #131a2b; --bar-ink: #f6f7f4;
+  --sheet: #f6f7f4; --panel: #ffffff; --raise: #eef0ec; --ink: #131a2b; --ink2: #47506a; --ink3: #7a8398;
+  --rule: #d7dbd3; --zone-a: #e9ece6; --zone-b: #e1e6de; --zone-c: #ebe9e2; --zone-d: #e3e8ea;
+  --accent: #1b2f7a; --accent-ink: #ffffff; --accent-soft: #e3e8f7;
+  --good: #1c7c45; --warn: #a86200; --bad: #c2242b; --none: #7a8398;
+  --viol: #d21f3c; --unmapped: #6a3fc2;
+  --station: #ffffff; --station-line: #131a2b; --code-bg: #f1f3ee; --hl: #fff1b8;
+  --tk-kw: #1b2f7a; --tk-str: #1c7c45; --tk-com: #8a8f9c; --tk-def: #a8327a; --tk-num: #a86200; --tk-dec: #6a3fc2;
+  --l0: #1c7ed6; --l1: #e8590c; --l2: #2f9e44; --l3: #ae3ec9; --l4: #d9a400; --l5: #0c9f8f; --l6: #8d6e63;
+  --l7: #e03131; --l8: #3b5bdb; --l9: #74a80f; --l10: #d6336c; --l11: #1098ad; --l12: #7048e8;
+  --font: "Overpass", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Overpass Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bar: #05080f; --bar-ink: #e8ecf6;
+  --sheet: #0c1120; --panel: #121a2d; --raise: #19233b; --ink: #e8ecf6; --ink2: #aab3c9; --ink3: #76819c;
+    --rule: #25304b; --zone-a: #121a2e; --zone-b: #151f36; --zone-c: #171c30; --zone-d: #101d31;
+    --accent: #ffcf5a; --accent-ink: #1b1400; --accent-soft: #2b2a1f;
+    --good: #58c98a; --warn: #f0a93b; --bad: #ff6b6b; --none: #76819c;
+    --viol: #ff5470; --unmapped: #b197fc;
+    --station: #f2f4fa; --station-line: #f2f4fa; --code-bg: #0e1526; --hl: #3a3312;
+    --tk-kw: #8fb0ff; --tk-str: #7bd6a0; --tk-com: #6b7690; --tk-def: #f29fd0; --tk-num: #f0a93b; --tk-dec: #b197fc;
+    --l0: #4dabf7; --l1: #ff8a3d; --l2: #51cf66; --l3: #cc5de8; --l4: #ffd43b; --l5: #20c9b5; --l6: #b0958a;
+    --l7: #ff5252; --l8: #748ffc; --l9: #a9e34b; --l10: #f76ea0; --l11: #3bc9db; --l12: #9775fa;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bar: #05080f; --bar-ink: #e8ecf6;
+  --sheet: #0c1120; --panel: #121a2d; --raise: #19233b; --ink: #e8ecf6; --ink2: #aab3c9; --ink3: #76819c;
+  --rule: #25304b; --zone-a: #121a2e; --zone-b: #151f36; --zone-c: #171c30; --zone-d: #101d31;
+  --accent: #ffcf5a; --accent-ink: #1b1400; --accent-soft: #2b2a1f;
+  --good: #58c98a; --warn: #f0a93b; --bad: #ff6b6b; --none: #76819c;
+  --viol: #ff5470; --unmapped: #b197fc;
+  --station: #f2f4fa; --station-line: #f2f4fa; --code-bg: #0e1526; --hl: #3a3312;
+  --tk-kw: #8fb0ff; --tk-str: #7bd6a0; --tk-com: #6b7690; --tk-def: #f29fd0; --tk-num: #f0a93b; --tk-dec: #b197fc;
+  --l0: #4dabf7; --l1: #ff8a3d; --l2: #51cf66; --l3: #cc5de8; --l4: #ffd43b; --l5: #20c9b5; --l6: #b0958a;
+  --l7: #ff5252; --l8: #748ffc; --l9: #a9e34b; --l10: #f76ea0; --l11: #3bc9db; --l12: #9775fa;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--sheet); color: var(--ink); font: 14px/1.4 var(--font); overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+code, .mono { font-family: var(--mono); font-size: .92em; }
+
+.app { height: 100%; display: grid; grid-template-columns: 244px minmax(0, 1fr) 336px; grid-template-rows: auto minmax(0, 1fr); }
+
+/* header */
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--bar); color: var(--bar-ink); border-bottom: 1px solid var(--rule);
+  padding-block: 9px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.brand { display: flex; align-items: center; gap: 10px; }
+.roundel { width: 14px; height: 28px; border-radius: 7px; border: 2px solid var(--bar-ink); position: relative; flex: none;
+  background: radial-gradient(circle at 50% 22%, var(--l1) 0 2.5px, transparent 3px), radial-gradient(circle at 50% 50%, var(--l8) 0 2.5px, transparent 3px), radial-gradient(circle at 50% 78%, var(--l12) 0 2.5px, transparent 3px); }
+.brand h1 { font-size: 18px; font-weight: 800; letter-spacing: .01em; }
+.chip { font: 600 12px var(--mono); padding: 2px 8px; border: 1px solid color-mix(in srgb, var(--bar-ink) 35%, transparent); border-radius: 3px; }
+.mocknote { font-size: 12px; opacity: .78; flex: 1 1 260px; min-width: 0; }
+.top .hbtn { font-weight: 700; font-size: 13px; padding: 5px 12px; border-radius: 3px; background: var(--bar-ink); color: var(--bar); }
+
+/* rail */
+.rail { background: var(--panel); border-right: 1px solid var(--rule); overflow-y: auto; min-height: 0;
+  padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: 12px; }
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--ink3); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--ink); border-radius: 4px; margin: 6px 0 14px; overflow: hidden; }
+.seg button { padding: 6px 4px; text-align: center; font-weight: 700; font-size: 13px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
+.lines { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.lrow { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 9px; row-gap: 0; width: 100%; padding: 5px 6px; border-radius: 4px; align-items: center; }
+.lrow:hover { background: var(--raise); }
+.lrow[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--c); }
+.rdl { grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; background: var(--c); color: #fff; font: 800 12px/26px var(--font); text-align: center; text-shadow: 0 0 2px rgba(0,0,0,.45); }
+.lname { font: 600 11.5px var(--mono); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.lname b { font-weight: 600; color: var(--ink3); }
+.lmeta { font-size: 12px; color: var(--ink2); display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.status { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 11.5px; white-space: nowrap; }
+.status::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.s-good { color: var(--good); } .s-warn { color: var(--warn); } .s-bad { color: var(--bad); } .s-none { color: var(--none); }
+.s-none::before { background: none; border: 1.5px solid currentColor; }
+body.live .status { font-size: 12.5px; }
+.railnote { margin-top: 14px; font-size: 12px; color: var(--ink3); }
+
+/* stage */
+.stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.mapwrap { position: relative; flex: 1 1 0; min-height: 200px; overflow: hidden; }
+#map { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; user-select: none; }
+#map.drag { cursor: grabbing; }
+.maptools { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
+.maptools button { background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; min-width: 32px; height: 30px; padding: 0 9px; text-align: center; font-weight: 700; }
+.maphint { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: var(--ink3); pointer-events: none; }
+
+/* map drawing */
+.zone { stroke-width: 16; stroke-linejoin: round; }
+.zlab { font: 800 12.5px var(--font); letter-spacing: .12em; fill: var(--ink3); text-transform: uppercase; }
+.ln path { fill: none; stroke: var(--c); stroke-width: var(--w, 4.5px); stroke-linecap: round; stroke-linejoin: round; }
+.hit path { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; pointer-events: stroke; }
+.ln, .st, .term, .tick, .viol, .linkbar { transition: opacity .2s; }
+.has-sel .ln:not(.sel) { opacity: .1; }
+.has-sel .st:not(.on) { opacity: .32; }
+.has-sel .term:not(.sel) { opacity: .25; }
+.has-sel .tick:not(.sel) { opacity: .12; }
+.lens-live .ln.nolive { opacity: .1; }
+.lens-live .st.nolive { opacity: .3; }
+.lens-live .term.nolive { opacity: .3; }
+.st { cursor: pointer; }
+.st .cap { fill: var(--station); stroke: var(--station-line); stroke-width: 2; }
+.st.closed .cap { fill: var(--sheet); stroke: var(--ink3); stroke-dasharray: 3 3; }
+.st.closed line { stroke: var(--ink3); stroke-width: 1.6; }
+.st.picked .cap { stroke: var(--accent); stroke-width: 3.5; }
+.slab { font: 700 15px var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; stroke-linejoin: round; }
+.st.closed .slab { fill: var(--ink3); font-weight: 600; }
+.ssub { font: 600 11.5px var(--font); fill: var(--ink3); paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; }
+.term { cursor: pointer; }
+.term circle { fill: var(--c); stroke: var(--station); stroke-width: 2; }
+.term .num { font: 800 9.5px var(--font); fill: #fff; text-anchor: middle; }
+.tlab { font: 600 12px var(--mono); fill: var(--ink); text-anchor: end; paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; }
+.tlab .m { fill: var(--ink3); }
+.viol path { fill: none; stroke: var(--viol); stroke-width: 3; stroke-dasharray: 7 5; stroke-linejoin: round; }
+.viol text { font: 800 11px var(--font); letter-spacing: .08em; fill: var(--viol); text-transform: uppercase; paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; }
+.viol.hot path { stroke-width: 5; }
+.unm { fill: none; stroke: var(--unmapped); stroke-width: 2.5; stroke-dasharray: 3 3.5; stroke-linecap: round; }
+.linkbar .o { stroke: var(--station-line); stroke-width: 7; } .linkbar .i { stroke: var(--sheet); stroke-width: 3; }
+.train { transition: transform .55s cubic-bezier(.4, .1, .2, 1); pointer-events: none; }
+.train rect { fill: var(--c); stroke: var(--station); stroke-width: 2.5; }
+.train circle { fill: none; stroke: var(--c); stroke-width: 2; opacity: .55; }
+.ring { fill: none; stroke: var(--accent); stroke-width: 3; pointer-events: none; }
+
+/* dock */
+.dock { flex: none; border-top: 2px solid var(--ink); background: var(--panel); display: flex; flex-direction: column; max-height: 46%; min-height: 0; }
+.dockhead { display: flex; gap: 12px; align-items: center; padding: 8px 12px; flex-wrap: wrap; }
+.ctl { display: flex; gap: 4px; align-items: center; }
+.ctl button { border: 2px solid var(--ink); border-radius: 4px; padding: 3px 10px; font-weight: 700; font-size: 13px; text-align: center; min-width: 54px; }
+.ctl #play { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.prog { font: 600 12px var(--mono); color: var(--ink2); margin-left: 6px; white-space: nowrap; }
+.banner { flex: 1 1 320px; min-width: 0; display: flex; gap: 10px; align-items: center; }
+.banner .sq { width: 14px; height: 30px; border-radius: 3px; background: var(--c); flex: none; }
+.banner .txt { min-width: 0; }
+.banner .k { font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--ink3); }
+.banner .fn { font: 600 14px var(--mono); overflow-wrap: anywhere; }
+.banner .sub { font-size: 12.5px; color: var(--ink2); }
+.code2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--rule); border-top: 1px solid var(--rule); min-height: 0; flex: 1 1 auto; overflow: hidden; }
+.codebox { background: var(--code-bg); min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.codebox h3 { font-size: 12px; font-weight: 700; padding: 5px 10px; color: var(--ink2); border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.codebox h3 code { color: var(--ink); }
+.codebox .scroll { overflow: auto; min-height: 0; height: 176px; }
+.codebox pre { margin: 0; padding: 6px 0; font: 12px/1.5 var(--mono); min-width: max-content; }
+.codebox .r { display: block; padding: 0 12px 0 0; white-space: pre; }
+.codebox .r .n { display: inline-block; width: 38px; text-align: right; padding-right: 10px; color: var(--ink3); user-select: none; }
+.codebox .r.hl { background: var(--hl); box-shadow: inset 3px 0 0 var(--accent); }
+.codebox .note { padding: 10px 12px; font-size: 13px; color: var(--ink2); max-width: 62ch; }
+.k1 { color: var(--tk-kw); font-weight: 600; } .s1 { color: var(--tk-str); } .c1 { color: var(--tk-com); font-style: italic; }
+.d1 { color: var(--tk-def); font-weight: 600; } .n1 { color: var(--tk-num); } .a1 { color: var(--tk-dec); }
+
+/* side panel */
+.side { background: var(--panel); border-left: 1px solid var(--rule); min-height: 0; display: flex; flex-direction: column; }
+.tabs { display: flex; border-bottom: 2px solid var(--ink); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
+.tabs button { flex: 1; text-align: center; padding: 9px 4px 7px; font-weight: 700; font-size: 13px; color: var(--ink2); border-bottom: 4px solid transparent; }
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.pane { overflow-y: auto; min-height: 0; flex: 1; padding-block: 14px; padding-left: 14px; padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.pane h2 { font-size: 17px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.pane h3 { font-size: 11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--ink3); margin: 16px 0 6px; }
+.pane p { color: var(--ink2); margin-top: 6px; max-width: 60ch; }
+.lead { font-size: 14px; }
+.cta { display: block; width: 100%; margin-top: 12px; padding: 10px 12px; border-radius: 4px; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.cta small { display: block; font-weight: 400; opacity: .9; font-size: 12.5px; }
+.rows { display: flex; flex-direction: column; }
+.rowbtn { display: block; width: 100%; padding: 6px 4px; border-bottom: 1px solid var(--rule); }
+.rowbtn:hover { background: var(--raise); }
+.rowbtn .t { font: 600 12.5px var(--mono); overflow-wrap: anywhere; display: block; }
+.rowbtn .s { font-size: 12px; color: var(--ink2); display: block; }
+.dots { display: inline-flex; gap: 2px; flex-wrap: wrap; vertical-align: middle; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); display: inline-block; }
+.mini { display: inline-block; min-width: 20px; height: 20px; border-radius: 50%; background: var(--c); color: #fff; font: 800 10.5px/20px var(--font); text-align: center; text-shadow: 0 0 2px rgba(0,0,0,.45); }
+.linechips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.linechips button { border-radius: 50%; }
+.tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 3px; border: 1.5px solid currentColor; white-space: nowrap; }
+.tag.viol { color: var(--viol); } .tag.unm { color: var(--unmapped); } .tag.closed { color: var(--ink3); } .tag.err { color: var(--bad); }
+
+/* line diagram */
+.ldhead { display: flex; gap: 10px; align-items: flex-start; }
+.ldhead .rdl { width: 32px; height: 32px; line-height: 32px; font-size: 14px; }
+.strip { margin-top: 10px; position: relative; }
+.strip::before { content: ""; position: absolute; left: 7px; top: 6px; bottom: 6px; width: 5px; border-radius: 3px; background: var(--c); }
+.stop button { display: grid; grid-template-columns: 19px minmax(0, 1fr); width: 100%; padding: 3px 4px 3px 0; border-radius: 4px; position: relative; }
+.stop button:hover { background: var(--raise); }
+.stop.cur button { background: var(--accent-soft); }
+.stop .dot { width: 13px; height: 13px; border-radius: 50%; background: var(--panel); border: 3px solid var(--c); margin: 3px 0 0 3px; position: relative; z-index: 1; }
+.stop.cur .dot { background: var(--c); box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--c); }
+.stop.rep .dot { border-style: dotted; border-width: 2px; }
+.stop .body { padding-left: calc(var(--d) * 11px); min-width: 0; }
+.stop .nm { font: 600 12.5px var(--mono); overflow-wrap: anywhere; }
+.stop.rep .nm { color: var(--ink2); }
+.stop .meta { font-size: 11.5px; color: var(--ink2); display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-variant-numeric: tabular-nums; }
+.zonemark { margin: 7px 0 3px 19px; font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ink3); display: flex; align-items: center; gap: 6px; }
+.zonemark::after { content: ""; flex: 1; border-top: 1px dashed var(--rule); }
+details.fw { margin: 4px 0; }
+details.fw > summary { cursor: pointer; margin-left: 19px; font-size: 12px; font-weight: 700; color: var(--ink2); padding: 3px 0; }
+
+/* legend */
+.legend dt { font-weight: 800; margin-top: 10px; display: flex; align-items: center; gap: 8px; }
+.legend dd { margin: 2px 0 0; color: var(--ink2); }
+.legend svg { flex: none; }
+.frow { padding: 5px 0; border-bottom: 1px solid var(--rule); }
+.frow .t { font: 600 12.5px var(--mono); overflow-wrap: anywhere; }
+.frow.closedp .t { color: var(--ink3); text-decoration: line-through; text-decoration-thickness: 1px; }
+.frow .s { font-size: 12px; color: var(--ink2); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.empty { color: var(--ink3); padding: 20px 0; }
+
+@media (max-width: 920px) {
+  body { overflow: auto; }
+  html, body { height: auto; }
+  .app { display: block; height: auto; }
+  .rail { border-right: 0; border-bottom: 1px solid var(--rule); padding-right: max(16px, env(safe-area-inset-right, 0px)); overflow: visible; }
+  .lines { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 6px; }
+  .lines li { flex: 0 0 218px; }
+  .lrow { border: 1px solid var(--rule); height: 100%; }
+  .seg { max-width: 340px; }
+  .railnote { display: none; }
+  .mapwrap { flex: none; height: 330px; }
+  .dock { max-height: none; }
+  .code2 { grid-template-columns: 1fr; }
+  .codebox .scroll { height: 150px; }
+  .side { border-left: 0; border-top: 2px solid var(--ink); }
+  .pane { overflow: visible; padding-left: max(16px, env(safe-area-inset-left, 0px)); }
+  .tabs { padding-left: max(8px, env(safe-area-inset-left, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .train, .ln, .st, .term, .tick { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="roundel" aria-hidden="true"></span><h1>Observer Metro</h1></div>
+    <span class="chip" id="chip">relay</span>
+    <span class="mocknote" id="mocknote">Mock. Real data from relay. Summaries are hand-written stand-ins for LLM labels.</span>
+    <button class="hbtn" id="howto" type="button">How to read this map</button>
+  </header>
+
+  <nav class="rail" aria-label="Lines">
+    <div class="eyebrow">Lens</div>
+    <div class="seg" role="group" aria-label="Lens">
+      <button type="button" id="lens-test" aria-pressed="true">Test traces</button>
+      <button type="button" id="lens-live" aria-pressed="false">Live traffic</button>
+    </div>
+    <div class="eyebrow" id="boardtitle">Lines</div>
+    <ul class="lines" id="lines"></ul>
+    <p class="railnote" id="railnote"></p>
+  </nav>
+
+  <main class="stage">
+    <div class="mapwrap" id="mapwrap">
+      <svg id="map" role="img" aria-label="Network map: HTTP routes drawn as lines through the modules they execute"><g id="root"></g></svg>
+      <div class="maptools">
+        <button type="button" id="zin" aria-label="Zoom in">+</button>
+        <button type="button" id="zout" aria-label="Zoom out">&minus;</button>
+        <button type="button" id="fit">Fit</button>
+      </div>
+      <div class="maphint" id="maphint">Drag to pan, scroll to zoom. Click a line or a station.</div>
+    </div>
+    <section class="dock" id="dock" hidden aria-label="Ride the line">
+      <div class="dockhead">
+        <div class="ctl">
+          <button type="button" id="prev" title="Left arrow">Prev</button>
+          <button type="button" id="play" title="Space">Play</button>
+          <button type="button" id="next" title="Right arrow">Next</button>
+          <span class="prog" id="prog"></span>
+        </div>
+        <div class="banner" id="banner" aria-live="polite"></div>
+      </div>
+      <div class="code2">
+        <div class="codebox" id="codeA"></div>
+        <div class="codebox" id="codeB"></div>
+      </div>
+    </section>
+  </main>
+
+  <aside class="side" aria-label="Details">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-guide" data-tab="guide" aria-selected="true">Guide</button>
+      <button type="button" role="tab" id="tab-line" data-tab="line" aria-selected="false">Line</button>
+      <button type="button" role="tab" id="tab-station" data-tab="station" aria-selected="false">Station</button>
+      <button type="button" role="tab" id="tab-notices" data-tab="notices" aria-selected="false">Notices</button>
+    </div>
+    <div class="pane" id="pane" role="tabpanel"></div>
+  </aside>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+'use strict';
+const D = window.OBSERVER_DATA;
+if (!D) { document.getElementById('pane').innerHTML = '<p>data.js did not load, so there is nothing to draw. Run <code>uv run python mocks/export_data.py</code> and reload.</p>'; return; }
+
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const NS = 'http://www.w3.org/2000/svg';
+const byId = new Map(D.nodes.map(n => [n.id, n]));
+const kids = new Map();
+for (const n of D.nodes) { if (!kids.has(n.parent)) kids.set(n.parent, []); kids.get(n.parent).push(n); }
+function moduleOf(id) { let n = byId.get(id); while (n && n.kind !== 'module' && n.kind !== 'route') n = byId.get(n.parent); return n ? n.id : null; }
+const ZONES = { 'relay.api': 'api', 'relay.services': 'services', 'relay.adapters': 'adapters', 'relay.domain': 'domain', 'relay.bootstrap': 'outside' };
+const ZONE_NAME = { api: 'API', services: 'Services', adapters: 'Adapters', domain: 'Domain', outside: 'Outside the zones' };
+const zoneOf = mid => { const n = byId.get(mid); return (n && ZONES[n.layer]) || 'outside'; };
+function stationName(mid) { return mid.replace(/^relay\./, '').replace(/^(api|services|adapters|domain)\./, ''); }
+function fnName(id) { const m = moduleOf(id); return (m && id.startsWith(m + '.') ? id.slice(m.length + 1) : id).replace('.<locals>.', ' > '); }
+const short = id => id.replace(/^relay\./, '');
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const ms = v => v == null ? 'n/a' : (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + ' ms';
+const sha = (D.meta.commit || '').slice(0, 7);
+$('#chip').textContent = D.meta.package + ' @' + sha;
+$('#mocknote').textContent = 'Mock. Real data from ' + D.meta.package + ' @' + sha + '. Summaries are hand-written stand-ins for LLM labels.';
+
+/* ---------- lines ---------- */
+const ORDER = ['POST /sources', 'GET /sources', 'POST /endpoints', 'GET /endpoints', 'GET /rules', 'POST /rules', 'DELETE /rules/{rule_id}',
+  'POST /ingest/{source_id}', 'POST /events/{event_id}/replay', 'GET /deliveries/{delivery_id}', 'POST /deliveries/retry-due', 'GET /deliveries', 'GET /stats'];
+const routeNames = ORDER.filter(r => D.paths[r]).concat(D.routes.filter(r => !ORDER.includes(r)));
+const LINKED = [['relay.api.code_attributes', 'relay.telemetry']];
+const isLinked = (a, b) => LINKED.some(p => p[0] === a && p[1] === b);
+const funcLines = new Map(), modLines = new Map();
+const TH = { bad: 0.5, warnErr: 0.1, warnP95: 100 };
+
+const LINES = routeNames.map((route, i) => {
+  const tid = 'route:' + route, steps = D.paths[route] || [];
+  const sp = route.indexOf(' ');
+  const edge = D.edges.find(e => e.kind === 'route' && e.src === tid) || { synthetic: {}, live: {} };
+  const L = { i, route, tid, steps, method: route.slice(0, sp), path: route.slice(sp + 1), color: 'var(--l' + (i % 13) + ')',
+    reqs: (edge.synthetic[route] || {}).count || 0, live: edge.live[route] || null, mods: new Set(), links: [], linkKeys: new Set() };
+  const add = (a, b) => { if (!a || !b || a === b || isLinked(a, b)) return; const k = a + '>' + b; if (!L.linkKeys.has(k)) { L.linkKeys.add(k); L.links.push([a, b]); } };
+  const d0 = steps.filter(s => s.depth === 0);
+  const h = d0.findIndex(s => s.kind === 'route');
+  const pre = [];
+  d0.slice(0, h + 1).forEach(s => { const m = moduleOf(s.id); if (!pre.includes(m)) pre.push(m); });
+  let prev = tid; for (const m of pre) { add(prev, m); prev = m; }
+  const anchor = pre.length >= 2 ? pre[pre.length - 2] : tid;
+  d0.slice(h + 1).forEach(s => { const m = moduleOf(s.id); if (!pre.includes(m)) add(anchor, m); });
+  for (const s of steps) {
+    const m = moduleOf(s.id); L.mods.add(m);
+    if (!funcLines.has(s.id)) funcLines.set(s.id, new Set()); funcLines.get(s.id).add(i);
+    if (s.depth > 0) add(moduleOf(s.caller), m);
+  }
+  for (const m of L.mods) { if (!modLines.has(m)) modLines.set(m, []); modLines.get(m).push(i); }
+  let worst = 0;
+  if (L.live) for (const s of steps) { const st = ((byId.get(s.id) || {}).stats || {}).live; const r = st && st[route]; if (r && r.calls) worst = Math.max(worst, r.errors / r.calls); }
+  L.worst = worst;
+  L.status = !L.live ? 'none' : worst >= TH.bad ? 'bad' : (L.live.p95_ms >= TH.warnP95 || worst >= TH.warnErr) ? 'warn' : 'good';
+  return L;
+});
+const STATUS = { good: 'Good service', warn: 'Delays', bad: 'Disruption', none: 'No live data' };
+const maxLive = Math.max(1, ...LINES.map(L => L.live ? L.live.count : 0));
+const neverRan = new Map(D.findings.never_ran.map(f => [f.id, f]));
+
+/* ---------- stations ---------- */
+const P = 7, HW = 9, CH = 8;
+const POS = {
+  'relay.api.code_attributes': { x: 232, y: 210, lab: ['s', 0, -14] },
+  'relay.api.deps': { x: 296, y: 210, lab: ['b'] },
+  'relay.telemetry': { x: 232, y: 384, lab: ['l', 0, -6], sub: 'outside the zones' },
+  'relay.api.routes_registry': { x: 426, y: 64, lab: ['t'] },
+  'relay.api.schemas': { x: 426, y: 160, lab: ['r', 0, -6] },
+  'relay.api.routes_events': { x: 426, y: 259, lab: ['s', -6, -12] },
+  'relay.api.app': { x: 426, y: 310, lab: ['b', 0, -1] },
+  'relay.api.routes_deliveries': { x: 426, y: 374, lab: ['b'] },
+  'relay.bootstrap': { x: 330, y: 506, lab: ['r', 0, -6], sub: 'closed: start-up only' },
+  'relay.services.replay': { x: 516, y: 300, lab: ['b', -29, 0] },
+  'relay.services.ingest': { x: 586, y: 259, lab: ['t'] },
+  'relay.services.stats': { x: 586, y: 430, lab: ['b'] },
+  'relay.services.delivery': { x: 686, y: 360, lab: ['b', -26, 0] },
+  'relay.services.registry': { x: 806, y: 64, lab: ['t'] },
+  'relay.adapters.sqlite.registry': { x: 966, y: 64, lab: ['t'] },
+  'relay.adapters.system': { x: 966, y: 180, lab: ['r'] },
+  'relay.adapters.sqlite.events': { x: 966, y: 259, lab: ['sb', 12, -2], name: 'events', sub: 'sqlite' },
+  'relay.adapters.sqlite.deliveries': { x: 966, y: 360, lab: ['s', 12, -26], name: 'deliveries', sub: 'sqlite' },
+  'relay.adapters.transport': { x: 966, y: 432, lab: ['r'] },
+  'relay.adapters.sqlite.db': { x: 1136, y: 210, lab: ['s', -6, -13] },
+  'relay.domain.errors': { x: 871, y: 520, lab: ['r'] },
+  'relay.domain.transforms': { x: 871, y: 590, lab: ['r', 14, 0] },
+  'relay.domain.matching': { x: 666, y: 590, lab: ['t'] },
+  'relay.domain.signing': { x: 666, y: 640, lab: ['b'] },
+  'relay.domain.retry': { x: 766, y: 640, lab: ['b'] },
+  'relay.domain.models': { x: 862, y: 664, lab: ['l', 0, -6] },
+  'relay.domain.ports': { x: 918, y: 664, lab: ['r', 0, -6] },
+};
+const ST = new Map();
+let spare = 0;
+for (const n of D.nodes) {
+  if (n.kind !== 'module') continue;
+  if (!kids.get(n.id) && !n.file) continue;
+  const lines = (modLines.get(n.id) || []).slice().sort((a, b) => a - b);
+  const hasCode = (kids.get(n.id) || []).length > 0;
+  if (!lines.length && !hasCode) continue;           // empty __init__ files are not stations
+  const pos = POS[n.id] || { x: 520 + 60 * (spare++), y: 610, lab: ['b'] };
+  ST.set(n.id, { id: n.id, node: n, x: pos.x, y: pos.y, lab: pos.lab, sub: pos.sub, name: pos.name, lines, closed: !lines.length, zone: zoneOf(n.id),
+    live: descend(n.id).some(f => f.stats && f.stats.live) });
+}
+function descend(id) { const out = []; (function walk(p) { for (const c of kids.get(p) || []) { if (c.kind === 'function') out.push(c); walk(c.id); } })(id); return out; }
+const midY = 210 + (LINES.length - 1) * P / 2;
+LINES.forEach(L => ST.set(L.tid, { id: L.tid, terminus: true, x: 135, y: midY + (L.i - (LINES.length - 1) / 2) * 22, lines: [L.i] }));
+const slotY = (st, i) => st.y + Math.max(0, st.lines.indexOf(i)) * P;
+const capTop = st => st.y - 6, capBot = st => st.y + (Math.max(1, st.lines.length) - 1) * P + 6;
+
+/* ---------- router: horizontal, 45 degree chamfer, vertical lane, chamfer, horizontal ---------- */
+function routeAll() {
+  const items = [];
+  for (const L of LINES) for (const [a, b] of L.links) {
+    const A = ST.get(a), B = ST.get(b); if (!A || !B) continue;
+    const it = { L, a, b, x1: A.x + HW, y1: slotY(A, L.i), x2: B.x - HW, y2: slotY(B, L.i) };
+    it.dy = it.y2 - it.y1; it.lo = Math.min(it.y1, it.y2); it.hi = Math.max(it.y1, it.y2);
+    it.mode = A.terminus ? 'fan' : B.zone === 'domain' ? 'src' : 'dst';
+    it.chan = it.mode + ':' + (it.mode === 'src' ? A.x : B.x);
+    items.push(it);
+  }
+  const chans = new Map();
+  for (const it of items) { if (it.mode === 'fan' || Math.abs(it.dy) < 0.5) continue; if (!chans.has(it.chan)) chans.set(it.chan, []); chans.get(it.chan).push(it); }
+  const overlap = (p, q) => p.lo - 4 < q.hi && q.lo - 4 < p.hi;
+  for (const list of chans.values()) {
+    const bundles = new Map();
+    for (const it of list) { const k = it.a + '>' + it.b; if (!bundles.has(k)) bundles.set(k, []); bundles.get(k).push(it); }
+    const order = [...bundles.values()].sort((p, q) => Math.min(...p.map(i => Math.abs(i.dy))) - Math.min(...q.map(i => Math.abs(i.dy))));
+    const lanes = [];
+    for (const bundle of order) {
+      const down = bundle[0].dy > 0, src = bundle[0].mode === 'src';
+      bundle.sort((p, q) => ((down !== src) ? 1 : -1) * (p.y1 - q.y1));
+      const done = [];
+      for (const it of bundle) {
+        let lane = 0;
+        for (const o of done) if (overlap(o, it)) lane = Math.max(lane, o.lane + 1);
+        for (;; lane++) {
+          const row = lanes[lane] || (lanes[lane] = []);
+          const clash = row.some(o => overlap(o, it) && !(o.L === it.L && (src ? (o.a === it.a) : (o.b === it.b))));
+          if (!clash) { row.push(it); break; }
+        }
+        it.lane = lane; done.push(it);
+      }
+    }
+  }
+  for (const it of items) {
+    const { x1, y1, x2, y2, dy } = it, s = Math.sign(dy), ad = Math.abs(dy);
+    if (ad < 0.5) { it.d = `M${x1},${y1}H${x2}`; continue; }
+    if (it.mode === 'fan') { const xs = x1 + 5; it.d = `M${x1},${y1}H${xs}L${xs + ad},${y2}H${x2}`; continue; }
+    let xl = it.mode === 'src' ? x1 + 13 + it.lane * P : x2 - 13 - it.lane * P;
+    xl = Math.max(x1 + CH + 1, Math.min(x2 - CH - 1, xl));
+    if (ad <= 2 * CH) { const h = ad / 2; it.d = `M${x1},${y1}H${xl - h}L${xl + h},${y2}H${x2}`; }
+    else it.d = `M${x1},${y1}H${xl - CH}L${xl},${y1 + s * CH}V${y2 - s * CH}L${xl + CH},${y2}H${x2}`;
+  }
+  return items;
+}
+
+/* ---------- draw ---------- */
+const svg = $('#map'), root = $('#root');
+function el(tag, attrs, parent, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; (parent || root).appendChild(e); return e; }
+const lineG = [], termG = [];
+let trainG, ringEl, violG;
+function draw() {
+  const zones = [
+    ['api', 'Zone 1: API', 'M206,40H472V440H338V330H206Z', 'var(--zone-a)', 210, 28],
+    ['services', 'Zone 2: Services', 'M498,40H838V462H498Z', 'var(--zone-b)', 502, 28],
+    ['adapters', 'Zone 3: Adapters', 'M938,40H1176V470H938Z', 'var(--zone-d)', 942, 28],
+    ['domain', 'Zone 4: Domain', 'M638,502H990V684H638Z', 'var(--zone-c)', 642, 708],
+  ];
+  const zg = el('g', {});
+  for (const z of zones) { el('path', { class: 'zone', d: z[2], fill: z[3], stroke: z[3] }, zg); el('text', { class: 'zlab', x: z[4], y: z[5] }, zg, z[1]); }
+  el('text', { class: 'zlab', x: 144, y: 96, 'text-anchor': 'end' }, zg, 'Termini: HTTP routes');
+  el('text', { class: 'zlab', x: 232, y: 500, 'text-anchor': 'middle' }, zg, 'Outside the zones');
+
+  // the import that breaks the layer contract
+  const rp = ST.get('relay.services.replay'), tr = ST.get('relay.adapters.transport');
+  violG = el('g', { class: 'viol' });
+  if (rp && tr) {
+    const y0 = capBot(rp), yb = 482, y1 = capBot(tr);
+    el('path', { d: `M${rp.x},${y0}V${yb - 8}L${rp.x + 8},${yb}H${tr.x - 8}L${tr.x},${yb - 8}V${y1}` }, violG);
+    el('text', { x: tr.x + 14, y: y1 + 14 }, violG, 'Against zone rules');
+    el('title', {}, violG, 'relay.services.replay imports relay.adapters.transport. Services may not import adapters.');
+  }
+
+  const items = routeAll();
+  const linesLayer = el('g', {}), hitLayer = el('g', {});
+  for (const L of LINES) {
+    const g = el('g', { class: 'ln' + (L.live ? '' : ' nolive'), style: '--c:' + L.color }, linesLayer);
+    const h = el('g', { class: 'hit', 'data-line': L.i }, hitLayer);
+    for (const it of items) if (it.L === L) { el('path', { d: it.d }, g); el('path', { d: it.d }, h); }
+    el('title', {}, h, L.route);
+    lineG[L.i] = g;
+  }
+
+  for (const [a, b] of LINKED) {
+    const A = ST.get(a), B = ST.get(b); if (!A || !B) continue;
+    const g = el('g', { class: 'linkbar' });
+    el('line', { class: 'o', x1: A.x, y1: capBot(A), x2: B.x, y2: capTop(B) }, g);
+    el('line', { class: 'i', x1: A.x, y1: capBot(A) - 2, x2: B.x, y2: capTop(B) + 2 }, g);
+  }
+
+  const stLayer = el('g', {});
+  for (const st of ST.values()) {
+    if (st.terminus) continue;
+    const top = capTop(st), bot = capBot(st), mid = (top + bot) / 2;
+    const g = el('g', { class: 'st' + (st.closed ? ' closed' : '') + (st.live ? '' : ' nolive'), 'data-st': st.id, tabindex: 0, role: 'button', 'aria-label': 'Station ' + short(st.id) }, stLayer);
+    el('rect', { class: 'cap', x: st.x - HW, y: top, width: HW * 2, height: bot - top, rx: st.closed ? 5 : HW }, g);
+    if (st.closed) { el('line', { x1: st.x - 3.5, y1: mid - 3.5, x2: st.x + 3.5, y2: mid + 3.5 }, g); el('line', { x1: st.x + 3.5, y1: mid - 3.5, x2: st.x - 3.5, y2: mid + 3.5 }, g); }
+    for (const i of st.lines) el('circle', { class: 'tick', 'data-line': i, cx: st.x, cy: slotY(st, i), r: 2.5, fill: LINES[i].color }, g);
+    const lab = st.lab || ['t'], dx = lab[1] || 0, dy = lab[2] || 0;
+    let x = st.x + dx, y, anchor = 'middle';
+    if (lab[0] === 't') y = top - 8 + dy;
+    else if (lab[0] === 'b') y = bot + 16 + dy;
+    else if (lab[0] === 'r') { x = st.x + 15 + dx; y = mid + 4 + dy; anchor = 'start'; }
+    else if (lab[0] === 'l') { x = st.x - 15 + dx; y = mid + 4 + dy; anchor = 'end'; }
+    else if (lab[0] === 'sb') { y = bot + 16 + dy; anchor = 'start'; }
+    else { y = top + dy; anchor = 'start'; }
+    el('text', { class: 'slab', x, y, 'text-anchor': anchor }, g, st.name || stationName(st.id));
+    if (st.sub || st.closed) el('text', { class: 'ssub', x, y: y + 13, 'text-anchor': anchor }, g, st.sub || 'closed');
+    el('title', {}, g, short(st.id) + (st.node.title ? ': ' + st.node.title : ''));
+    st.g = g;
+  }
+  const tf = ST.get('relay.domain.transforms');
+  if (tf && D.findings.runtime_only.length) {
+    const g = el('g', {}, stLayer), y = capTop(tf) + 4, yb = capBot(tf) - 4;
+    el('path', { class: 'unm', d: `M${tf.x + HW + 1},${y}C${tf.x + 34},${y - 10} ${tf.x + 34},${yb + 10} ${tf.x + HW + 1},${yb}` }, g);
+    el('title', {}, g, 'Unmapped track: calls that traces saw and the static map does not have');
+  }
+
+  const tLayer = el('g', {});
+  for (const L of LINES) {
+    const t = ST.get(L.tid);
+    const g = el('g', { class: 'term' + (L.live ? '' : ' nolive'), 'data-line': L.i, style: '--c:' + L.color, tabindex: 0, role: 'button', 'aria-label': 'Line ' + L.route }, tLayer);
+    const tx = el('text', { class: 'tlab', x: t.x - 14, y: t.y + 4.2 }, g);
+    el('tspan', { class: 'm' }, tx, L.method + ' '); el('tspan', {}, tx, L.path);
+    el('circle', { cx: t.x, cy: t.y, r: 8.5 }, g);
+    el('text', { class: 'num', x: t.x, y: t.y + 3.4 }, g, L.i + 1);
+    termG[L.i] = g;
+  }
+  ringEl = el('circle', { class: 'ring', r: 15, visibility: 'hidden' });
+  trainG = el('g', { class: 'train', visibility: 'hidden' });
+  el('circle', { r: 13 }, trainG);
+  el('rect', { x: -8, y: -6, width: 16, height: 12, rx: 3 }, trainG);
+}
+draw();
+
+/* ---------- pan and zoom ---------- */
+const view = { x: 0, y: 0, k: 1, auto: true };
+let bounds = null;
+const applyView = () => root.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
+function fit() {
+  const r = svg.getBoundingClientRect(); if (!r.width || !r.height) return;
+  root.removeAttribute('transform');
+  const b = root.getBBox(); bounds = { x: b.x - 14, y: b.y - 14, w: b.width + 28, h: b.height + 28 };
+  view.k = Math.min(r.width / bounds.w, r.height / bounds.h, 1.6);
+  view.x = (r.width - bounds.w * view.k) / 2 - bounds.x * view.k;
+  view.y = (r.height - bounds.h * view.k) / 2 - bounds.y * view.k;
+  view.auto = true; applyView();
+}
+function zoomAt(cx, cy, f) {
+  const k = Math.max(0.3, Math.min(5, view.k * f));
+  view.x = cx - (cx - view.x) * (k / view.k); view.y = cy - (cy - view.y) * (k / view.k); view.k = k; view.auto = false; applyView();
+}
+svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0016)); }, { passive: false });
+const ptrs = new Map(); let moved = 0, pinch = 0;
+svg.addEventListener('pointerdown', e => { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
+svg.addEventListener('pointermove', e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (ptrs.size === 1) { moved += Math.abs(dx) + Math.abs(dy); if (moved > 4) { if (!svg.hasPointerCapture(e.pointerId)) svg.setPointerCapture(e.pointerId); svg.classList.add('drag'); view.x += dx; view.y += dy; view.auto = false; applyView(); } }
+  else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = svg.getBoundingClientRect(); if (pinch) zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d / pinch); pinch = d; moved = 99; }
+});
+const endPtr = e => { ptrs.delete(e.pointerId); svg.classList.remove('drag'); if (ptrs.size < 2) pinch = 0; };
+svg.addEventListener('pointerup', endPtr); svg.addEventListener('pointercancel', endPtr);
+$('#fit').onclick = fit;
+$('#zin').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.3); };
+$('#zout').onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.3); };
+if (window.ResizeObserver) new ResizeObserver(() => { if (view.auto) fit(); }).observe($('#mapwrap'));
+fit();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (view.auto) fit(); });
+
+/* ---------- state ---------- */
+const state = { sel: null, k: -1, playing: false, station: null, lens: 'test', tab: 'guide', timer: null };
+const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function setLens(lens) {
+  state.lens = lens;
+  document.body.classList.toggle('live', lens === 'live');
+  svg.classList.toggle('lens-live', lens === 'live');
+  $('#lens-test').setAttribute('aria-pressed', lens === 'test'); $('#lens-live').setAttribute('aria-pressed', lens === 'live');
+  for (const L of LINES) lineG[L.i].style.setProperty('--w', lens === 'live' && L.live ? (2.2 + 4.3 * Math.log(1 + L.live.count) / Math.log(1 + maxLive)).toFixed(2) + 'px' : '4.5px');
+  renderBoard(); renderPane();
+}
+function renderBoard() {
+  const live = state.lens === 'live';
+  $('#boardtitle').textContent = live ? 'Service status' : 'Lines';
+  $('#lines').innerHTML = LINES.map(L => {
+    const meta = live
+      ? (L.live ? `<span>${L.live.count} live, p95 ${ms(L.live.p95_ms)}</span>` : '')
+      : `<span title="${plural(L.reqs, 'test request')}">${plural(L.steps.length, 'stop')}, ${L.reqs} req</span>`;
+    return `<li><button type="button" class="lrow" data-line="${L.i}" aria-pressed="${state.sel === L.i}" style="--c:${L.color}">
+      <span class="rdl">${L.i + 1}</span><span class="lname"><b>${esc(L.method)}</b> ${esc(L.path)}</span>
+      <span class="lmeta">${meta}<span class="status s-${L.status}">${STATUS[L.status]}</span></span></button></li>`;
+  }).join('');
+  const prod = D.producers.find(p => p.source === (live ? 'live' : 'synthetic'));
+  $('#railnote').textContent = live
+    ? 'Live lens: line width follows live request count. Only functions with @traced report live calls. ' + (prod ? prod.info + '.' : '')
+    : 'Test lens: stops are functions the test requests executed. ' + (prod ? prod.info + '.' : '');
+}
+
+function selectLine(i, opts) {
+  stop();
+  state.sel = i; state.k = -1;
+  svg.classList.toggle('has-sel', i != null);
+  LINES.forEach(L => { lineG[L.i].classList.toggle('sel', L.i === i); termG[L.i].classList.toggle('sel', L.i === i); });
+  for (const t of svg.querySelectorAll('.tick')) t.classList.toggle('sel', +t.getAttribute('data-line') === i);
+  for (const st of ST.values()) if (st.g) st.g.classList.toggle('on', i != null && st.lines.includes(i));
+  $('#dock').hidden = i == null;
+  $('#maphint').hidden = i != null;
+  if (i != null) { state.tab = 'line'; trainG.style.setProperty('--c', LINES[i].color); }
+  renderBoard(); renderTabs(); renderPane(); renderRide();
+  if (view.auto) requestAnimationFrame(fit);
+  if (!(opts && opts.quiet) && i != null && window.matchMedia('(max-width: 920px)').matches) $('#mapwrap').scrollIntoView({ block: 'nearest' });
+}
+function selectStation(id, keepTab) {
+  state.station = id;
+  for (const st of ST.values()) if (st.g) st.g.classList.toggle('picked', st.id === id);
+  if (!keepTab) state.tab = 'station';
+  renderTabs(); renderPane();
+}
+function ringAt(id) {
+  const st = ST.get(id); if (!st) return;
+  const y = st.terminus ? st.y : (capTop(st) + capBot(st)) / 2;
+  ringEl.setAttribute('cx', st.x); ringEl.setAttribute('cy', y); ringEl.setAttribute('r', st.terminus ? 14 : Math.max(16, (capBot(st) - capTop(st)) / 2 + 8));
+  ringEl.setAttribute('visibility', 'visible');
+  const r = svg.getBoundingClientRect(), sx = st.x * view.k + view.x, sy = y * view.k + view.y;
+  if (sx < 30 || sy < 30 || sx > r.width - 30 || sy > r.height - 30) { view.x += r.width / 2 - sx; view.y += r.height / 2 - sy; view.auto = false; applyView(); }
+}
+
+/* ---------- ride ---------- */
+function setStop(k) {
+  const L = LINES[state.sel]; if (!L) return;
+  state.k = Math.max(-1, Math.min(L.steps.length - 1, k));
+  renderRide();
+  const row = $('#pane .stop[data-k="' + state.k + '"]');
+  for (const r of document.querySelectorAll('#pane .stop.cur')) r.classList.remove('cur');
+  if (row) { row.classList.add('cur'); const d = row.closest('details'); if (d) d.open = true; if (!window.matchMedia('(max-width: 920px)').matches) row.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' }); }
+}
+function stop() { state.playing = false; clearInterval(state.timer); state.timer = null; const b = $('#play'); if (b) b.textContent = 'Play'; }
+function play() {
+  const L = LINES[state.sel]; if (!L) return;
+  if (state.playing) return stop();
+  if (state.k >= L.steps.length - 1) setStop(-1);
+  state.playing = true; $('#play').textContent = 'Pause';
+  state.timer = setInterval(() => { if (state.k >= L.steps.length - 1) return stop(); setStop(state.k + 1); }, 1500);
+}
+function renderRide() {
+  const L = LINES[state.sel];
+  if (!L) { trainG.setAttribute('visibility', 'hidden'); return; }
+  const s = state.k >= 0 ? L.steps[state.k] : null;
+  const st = ST.get(s ? moduleOf(s.id) : L.tid);
+  if (st) { trainG.setAttribute('visibility', 'visible'); trainG.style.transform = `translate(${st.x}px, ${slotY(st, L.i)}px)`; }
+  $('#prog').textContent = s ? `Stop ${state.k + 1} of ${L.steps.length}` : `${L.steps.length} stops`;
+  $('#prev').disabled = state.k < 0; $('#next').disabled = state.k >= L.steps.length - 1;
+  const banner = $('#banner'); banner.style.setProperty('--c', L.color);
+  if (!s) {
+    banner.innerHTML = `<span class="sq"></span><div class="txt"><div class="k">At the terminus</div><div class="fn">${esc(L.route)}</div>
+      <div class="sub">${plural(L.steps.length, 'stop')} in call order. Press Next, the right arrow, or Space to ride.</div></div>`;
+    $('#codeA').innerHTML = `<h3>How the order is built</h3><div class="note">The dataset has call counts per route and no timestamps. Stops are listed depth first, and calls made by one function are ordered by the line of the call site.</div>`;
+    $('#codeB').innerHTML = `<h3>What a stop is</h3><div class="note">A function that at least one of the ${plural(L.reqs, 'test request')} on this route executed. Each stop shows the caller on the left and its own source on the right.</div>`;
+    return;
+  }
+  const n = byId.get(s.id), m = moduleOf(s.id), others = (funcLines.get(s.id) || new Set()).size - 1;
+  const bits = [stationName(m) + ' station, ' + ZONE_NAME[zoneOf(m)].toLowerCase() + (zoneOf(m) === 'outside' ? '' : ' zone')];
+  bits.push(others > 0 ? 'Change here for ' + plural(others, 'other line') : 'Only this line stops here');
+  bits.push(plural(s.count, 'call') + ' in tests' + (s.errors ? ', raised in ' + s.errors : ''));
+  if (s.repeat) bits.push('Reached again, already shown above');
+  banner.innerHTML = `<span class="sq"></span><div class="txt"><div class="k">This stop</div><div class="fn">${esc(fnName(s.id))}</div><div class="sub">${bits.map(esc).join('. ')}.</div></div>`;
+  const caller = byId.get(s.caller);
+  if (!caller || caller.kind === 'route') {
+    $('#codeA').innerHTML = `<h3>Called by the framework</h3><div class="note">${s.kind === 'route'
+      ? 'FastAPI calls this handler because the route declares it. There is no caller inside relay.'
+      : 'FastAPI runs this for every request on the route (middleware, a <code>Depends</code> provider or the error handler). There is no caller inside relay.'}</div>`;
+  } else {
+    const via = s.via_port ? ` through port <code>${esc(short(s.via_port).replace('domain.ports.', ''))}</code>` : '';
+    const where = s.line ? ' line ' + s.line : '';
+    const unm = s.status === 'runtime_only' ? '<div class="note"><span class="tag unm">Unmapped track</span> Traces saw this call. Static analysis has no edge for it, so no call site can be marked.</div>' : '';
+    $('#codeA').innerHTML = `<h3>Called from <code>${esc(fnName(s.caller))}</code>${esc(where)}${via}</h3>` + unm + codeHtml(caller, s.line);
+  }
+  $('#codeB').innerHTML = n ? `<h3>This stop <code>${esc(short(s.id))}</code></h3>` + codeHtml(n, null) : '';
+  const hl = $('#codeA .r.hl'); if (hl) hl.scrollIntoView({ block: 'center' });
+}
+
+/* ---------- code ---------- */
+const TOK = /(#.*$)|((?:[rbfRBF]{0,2})(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'))|(@[\w.]+)|\b(def|class)\b(\s+)([A-Za-z_]\w*)|\b(return|if|elif|else|for|while|in|not|and|or|is|None|True|False|import|from|as|with|try|except|finally|raise|async|await|lambda|pass|yield|continue|break)\b|\b(\d[\d_]*(?:\.\d+)?)\b/g;
+function hlLine(src) {
+  let out = '', last = 0, m; TOK.lastIndex = 0;
+  while ((m = TOK.exec(src))) {
+    out += esc(src.slice(last, m.index));
+    if (m[1]) out += `<span class="c1">${esc(m[1])}</span>`;
+    else if (m[2]) out += `<span class="s1">${esc(m[2])}</span>`;
+    else if (m[3]) out += `<span class="a1">${esc(m[3])}</span>`;
+    else if (m[4]) out += `<span class="k1">${m[4]}</span>${m[5]}<span class="d1">${esc(m[6])}</span>`;
+    else if (m[7]) out += `<span class="k1">${m[7]}</span>`;
+    else out += `<span class="n1">${m[8]}</span>`;
+    last = TOK.lastIndex;
+    if (m[0] === '') TOK.lastIndex++;
+  }
+  return out + esc(src.slice(last));
+}
+function codeHtml(node, mark) {
+  const text = node.file && D.sources[node.file];
+  if (!text || node.line_start == null) return '<div class="note">No source for this node.</div>';
+  const rows = text.split('\n').slice(node.line_start - 1, node.line_end);
+  let doc = false;
+  return '<div class="scroll"><pre>' + rows.map((r, i) => {
+    const no = node.line_start + i, q = (r.match(/"""/g) || []).length;
+    const body = (doc || q) ? `<span class="s1">${esc(r)}</span>` : hlLine(r);
+    if (q % 2) doc = !doc;
+    return `<span class="r${no === mark ? ' hl' : ''}"><span class="n">${no}</span>${body || ' '}</span>`;
+  }).join('') + '</pre></div>';
+}
+
+/* ---------- panels ---------- */
+function renderTabs() { for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === state.tab); $('#pane').setAttribute('aria-labelledby', 'tab-' + state.tab); }
+const dots = set => `<span class="dots">${[...set].sort((a, b) => a - b).map(i => `<i style="--c:${LINES[i].color}" title="${esc(LINES[i].route)}"></i>`).join('')}</span>`;
+const chips = arr => `<div class="linechips">${arr.map(i => `<button type="button" class="mini" data-line="${i}" style="--c:${LINES[i].color}" title="${esc(LINES[i].route)}" aria-label="Line ${esc(LINES[i].route)}">${i + 1}</button>`).join('')}</div>`;
+
+function closedReason(f) {
+  const n = byId.get(f.id);
+  if (n && n.layer === 'relay.bootstrap') return 'Start-up path. The tests build the app another way, so no test starts here.';
+  return f.no_static_caller ? 'Nothing calls it.' : 'Only called by code that never ran.';
+}
+function stationReason(st) {
+  const fns = descend(st.id), cls = (kids.get(st.id) || []).filter(c => c.kind === 'class');
+  if (cls.some(c => c.is_protocol)) return 'Protocol declarations. A call made through a port stops at the adapter that implements it, and the line diagram says which port.';
+  if (!fns.length) return 'Declarations only (' + plural(cls.length, 'class') + '). Nothing here is called during a request.';
+  const ran = fns.filter(f => f.stats && f.stats.synthetic).length;
+  return 'Runs at start-up, before any request, so no line stops here. ' + ran + ' of its ' + fns.length + ' functions ran in the test session; the rest are closed platforms.';
+}
+
+function paneGuide() {
+  const all = [...funcLines.entries()].map(([id, s]) => ({ id, n: s.size })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
+  const every = all.filter(f => f.n === LINES.length), rest = all.filter(f => f.n < LINES.length && f.n > 1).slice(0, 7);
+  const longest = LINES.slice().sort((a, b) => b.steps.length - a.steps.length)[0];
+  const row = f => `<button type="button" class="rowbtn" data-st="${esc(moduleOf(f.id))}"><span class="t">${esc(fnName(f.id))}</span><span class="s">${esc(stationName(moduleOf(f.id)))} station, ${f.n} of ${LINES.length} lines ${dots(funcLines.get(f.id))}</span></button>`;
+  return `<h2>Every route is a line. The code it runs is where it stops.</h2>
+    <p class="lead">${LINES.length} lines cross ${[...ST.values()].filter(s => !s.terminus && !s.closed).length} stations. Pick a line to see what a request does in order, or a station to see who shares it.</p>
+    <button type="button" class="cta" data-line="${longest.i}">Start with ${esc(longest.route)}<small>The longest line: ${longest.steps.length} stops through all four zones.</small></button>
+    <h3>On every line</h3><div class="rows">${every.map(row).join('')}</div>
+    <h3>Busiest interchanges after that</h3><div class="rows">${rest.map(row).join('')}</div>
+    <h3 id="legend">How to read this map</h3>
+    <dl class="legend">
+      <dt><svg width="34" height="10"><line x1="2" y1="5" x2="32" y2="5" stroke="var(--l7)" stroke-width="4.5" stroke-linecap="round"/></svg>Line</dt>
+      <dd>One HTTP route. It starts at a terminus labelled with the method and path. The colour is only an identity.</dd>
+      <dt><svg width="34" height="22"><rect x="9" y="2" width="16" height="18" rx="8" fill="var(--station)" stroke="var(--station-line)" stroke-width="2"/><circle cx="17" cy="8" r="2.4" fill="var(--l0)"/><circle cx="17" cy="14" r="2.4" fill="var(--l7)"/></svg>Station and interchange</dt>
+      <dd>A station is a module. Each dot is a line that stops there, which means a request on that route executed a function in the module. A station with several dots is an interchange: shared code.</dd>
+      <dt>Stop (platform)</dt>
+      <dd>A function. Stops appear in the line diagram and in the station view, in call order.</dd>
+      <dt>Zone</dt>
+      <dd>A layer of the import contract: API, services, adapters, domain. Requests travel left to right. Services reach adapters through ports and reach the domain directly.</dd>
+      <dt><svg width="34" height="22"><rect x="9" y="2" width="16" height="18" rx="4" fill="none" stroke="var(--ink3)" stroke-width="2" stroke-dasharray="3 3"/></svg>Closed station, closed platform</dt>
+      <dd>Code no test request reached. For a platform the station view says why: nothing calls it, or it is on a start-up path the tests do not use.</dd>
+      <dt><svg width="34" height="22"><path d="M8,4C30,-2 30,24 8,18" fill="none" stroke="var(--unmapped)" stroke-width="2.5" stroke-dasharray="3 3.5"/></svg>Unmapped track</dt>
+      <dd>A call the traces saw that static analysis has no edge for. Here it is the dict dispatch in <code>domain.transforms</code>.</dd>
+      <dt><svg width="34" height="10"><line x1="2" y1="5" x2="32" y2="5" stroke="var(--viol)" stroke-width="3" stroke-dasharray="7 5"/></svg>Engineering track against zone rules</dt>
+      <dd>An import that breaks the layer contract. Track exists, no train runs on it.</dd>
+      <dt><svg width="34" height="22"><line x1="17" y1="2" x2="17" y2="20" stroke="var(--station-line)" stroke-width="7"/><line x1="17" y1="0" x2="17" y2="22" stroke="var(--sheet)" stroke-width="3"/></svg>Linked station</dt>
+      <dd>A helper every line calls from the station above it. Drawn as a link so thirteen lines do not branch for one helper.</dd>
+      <dt>Service status (live lens)</dt>
+      <dd><span class="status s-bad">Disruption</span> a stop failed on ${TH.bad * 100}% or more of its live calls.<br>
+        <span class="status s-warn">Delays</span> route p95 of ${TH.warnP95} ms or more, or a stop failed on ${TH.warnErr * 100}% or more.<br>
+        <span class="status s-good">Good service</span> neither.<br>
+        <span class="status s-none">No live data</span> the live run sent nothing to this route.</dd>
+    </dl>`;
+}
+
+function paneLine() {
+  const L = LINES[state.sel];
+  if (!L) return '<p class="empty">No line selected. Pick one from the lines board or click a line on the map.</p>';
+  const steps = L.steps, h = steps.findIndex(s => s.kind === 'route');
+  let end = steps.length; for (let k = h + 1; k < steps.length; k++) if (steps[k].depth === 0) { end = k; break; }
+  let zone = null;
+  const rowHtml = k => {
+    const s = steps[k], m = moduleOf(s.id), z = zoneOf(m), set = new Set(funcLines.get(s.id)); set.delete(L.i);
+    let out = '';
+    if (z !== zone) { zone = z; out += `<li class="zonemark">${esc(z === 'outside' ? ZONE_NAME[z] : ZONE_NAME[z] + ' zone')}</li>`; }
+    const meta = [`<span>${esc(stationName(m))}</span>`, `<span>${s.count}×</span>`];
+    if (s.errors) meta.push(`<span class="tag err" title="Raised an exception in ${s.errors} of ${s.count} calls">raised ${s.errors}</span>`);
+    if (s.via_port) meta.push(`<span>via port ${esc(short(s.via_port).replace('domain.ports.', ''))}</span>`);
+    if (s.status === 'runtime_only') meta.push('<span class="tag unm">unmapped track</span>');
+    if (s.repeat) meta.push('<span>again</span>');
+    if (set.size) meta.push(dots(set));
+    return out + `<li class="stop${s.repeat ? ' rep' : ''}${k === state.k ? ' cur' : ''}" data-k="${k}" style="--d:${s.depth}"><button type="button" data-k="${k}">
+      <span class="dot"></span><span class="body"><span class="nm">${esc(fnName(s.id))}</span><span class="meta">${meta.join('')}</span></span></button></li>`;
+  };
+  const range = (a, b) => { let o = ''; for (let k = a; k < b; k++) o += rowHtml(k); return o; };
+  const before = h > 0 ? `<details class="fw"${state.k >= 0 && state.k < h ? ' open' : ''}><summary>Before the handler: ${plural(h, 'framework stop')}</summary><ol>${range(0, h)}</ol></details>` : '';
+  zone = null;
+  const main = `<ol>${range(h, end)}</ol>`;
+  zone = null;
+  const after = end < steps.length ? `<details class="fw"${state.k >= end ? ' open' : ''}><summary>After the handler: ${plural(steps.length - end, 'framework stop')}</summary><ol>${range(end, steps.length)}</ol></details>` : '';
+  const live = L.live ? `${plural(L.live.count, 'live request')}, p95 ${ms(L.live.p95_ms)}` : 'no live data';
+  return `<div class="ldhead" style="--c:${L.color}"><span class="rdl">${L.i + 1}</span><div><h2 class="mono">${esc(L.route)}</h2>
+      <p style="margin-top:2px">${plural(steps.length, 'stop')} at ${plural(L.mods.size, 'station')}. ${plural(L.reqs, 'test request')}; ${live}. <span class="status s-${L.status}">${STATUS[L.status]}</span></p></div></div>
+    <div class="strip" style="--c:${L.color}">${before}${main}${after}</div>
+    <p>Dots at the end of a stop are the other lines that stop at the same function. Click a stop to put the train there.</p>`;
+}
+
+function paneStation() {
+  const st = ST.get(state.station);
+  if (!st || st.terminus) return '<p class="empty">No station selected. Click a station on the map.</p>';
+  const n = st.node, live = state.lens === 'live';
+  const fns = descend(st.id).sort((a, b) => (a.line_start || 0) - (b.line_start || 0));
+  const proto = new Set((kids.get(st.id) || []).filter(c => c.is_protocol).map(c => c.id));
+  const fr = f => {
+    const set = funcLines.get(f.id), syn = f.stats && f.stats.synthetic, lv = f.stats && f.stats.live && f.stats.live['*'];
+    const nr = neverRan.get(f.id);
+    let s;
+    if (nr) s = `<span class="tag closed">closed platform</span><span>${esc(closedReason(nr))}</span>`;
+    else if (set) s = `${dots(set)}<span>${set.size} of ${LINES.length} lines</span><span>${syn && syn['*'] ? syn['*'].calls + ' test calls' : ''}</span>` + (live ? `<span>${lv ? lv.calls + ' live calls, p95 ' + ms(lv.p95_ms) + (lv.errors ? ', ' + lv.errors + ' failed' : '') : 'no live spans'}</span>` : '');
+    else if (proto.has(f.parent)) s = '<span>Protocol method. Calls land on the adapter that implements it.</span>';
+    else if (f.is_wrapper) s = '<span>functools.wraps wrapper. The recorder skips it and credits the wrapped function.</span>';
+    else if (syn) s = '<span>Ran in the test session, outside any request (start-up or fixtures).</span>';
+    else s = '<span>No stop recorded.</span>';
+    return `<div class="frow${nr ? ' closedp' : ''}"><div class="t">${esc(fnName(f.id))}</div><div class="s">${s}</div></div>`;
+  };
+  const viol = D.findings.violations.filter(v => v.src === st.id || v.dst === st.id);
+  const unm = D.findings.runtime_only.filter(v => moduleOf(v.src) === st.id);
+  return `<div class="eyebrow">Station, ${esc(ZONE_NAME[st.zone]).toLowerCase()}${st.zone === 'outside' ? '' : ' zone'}</div>
+    <h2 class="mono">${esc(short(st.id))}</h2>
+    ${n.title ? `<p class="lead"><b>${esc(n.title)}.</b> ${esc(n.summary || '')}</p>` : ''}
+    ${st.closed ? `<p><span class="tag closed">closed station</span> ${esc(stationReason(st))}</p>` : `<h3>${plural(st.lines.length, 'line')} stop here</h3>${chips(st.lines)}`}
+    ${viol.map(v => `<p><span class="tag viol">against zone rules</span> <code>${esc(short(v.src))}</code> imports <code>${esc(short(v.dst))}</code> at line ${v.line}. The contract "${esc(v.contract)}" does not allow it.</p>`).join('')}
+    ${unm.length ? `<p><span class="tag unm">unmapped track</span> ${unm.map(v => `<code>${esc(fnName(v.src))}</code> to <code>${esc(fnName(v.dst))}</code>`).join(', ')}. Traces saw these calls; the static map has no edge.</p>` : ''}
+    <h3>${fns.length ? 'Platforms (functions)' : 'No functions'}</h3>${fns.map(fr).join('')}
+    <p class="mono" style="font-size:12px">${esc(n.file || '')}</p>`;
+}
+
+function paneNotices() {
+  const F = D.findings, out = [];
+  const item = (attrs, tag, title, body) => `<button type="button" class="rowbtn" ${attrs}>${tag}<span class="t" style="margin-top:3px">${title}</span><span class="s">${body}</span></button>`;
+  out.push('<h2>Notices</h2><p>What the map found, in transit terms with the plain meaning next to each. Click one to show it on the map.</p>');
+  out.push('<h3>Engineering track against zone rules</h3><div class="rows">' + F.violations.map(v => item(`data-st="${esc(v.src)}" data-viol="1"`, '<span class="tag viol">layer violation</span>',
+    `${esc(short(v.src))} to ${esc(short(v.dst))}`, `An import at line ${v.line} that the contract forbids: services may not import adapters. No test request used it.`)).join('') + '</div>');
+  out.push(`<h3>Unmapped track</h3><div class="rows">` + F.runtime_only.map(v => item(`data-st="${esc(moduleOf(v.src))}"`, '<span class="tag unm">runtime only</span>',
+    `${esc(fnName(v.src))} to ${esc(fnName(v.dst))}`, 'Traces saw this call. Static analysis has no edge, because the callee is picked from a dict by name.')).join('') + '</div>');
+  const sus = F.never_ran.filter(f => (byId.get(f.id) || {}).layer !== 'relay.bootstrap'), boot = F.never_ran.filter(f => !sus.includes(f));
+  out.push('<h3>Closed platforms</h3><div class="rows">' + sus.concat(boot).map(f => item(`data-st="${esc(moduleOf(f.id))}"`, '<span class="tag closed">never ran</span>',
+    esc(short(f.id)), esc(closedReason(f)))).join('') + '</div>');
+  out.push('<h3>Closed stations</h3><div class="rows">' + [...ST.values()].filter(s => s.closed).map(s => item(`data-st="${esc(s.id)}"`, '<span class="tag closed">no line stops</span>',
+    esc(short(s.id)), esc(stationReason(s)))).join('') + '</div>');
+  out.push(`<h3>Track without service</h3><p>${F.static_only.length} calls the static map has that no test request made. Most lead to the closed platforms above.</p><div class="rows">` +
+    F.static_only.map(v => item(`data-st="${esc(moduleOf(v.src))}"`, '', `${esc(fnName(v.src))} to ${esc(fnName(v.dst))}`, `${esc(stationName(moduleOf(v.src)))} station, line ${v.line == null ? 'unknown' : v.line}`)).join('') + '</div>');
+  const svc = LINES.filter(L => L.status === 'bad' || L.status === 'warn');
+  out.push('<h3>Service status, live run</h3><div class="rows">' + svc.map(L => item(`data-line="${L.i}" data-lens="live"`, `<span class="status s-${L.status}">${STATUS[L.status]}</span>`,
+    esc(L.route), `p95 ${ms(L.live.p95_ms)} over ${plural(L.live.count, 'live request')}. Worst stop failed on ${(L.worst * 100).toFixed(0)}% of its calls.`)).join('') + '</div>');
+  return out.join('');
+}
+
+function renderPane() {
+  const pane = $('#pane');
+  pane.innerHTML = state.tab === 'line' ? paneLine() : state.tab === 'station' ? paneStation() : state.tab === 'notices' ? paneNotices() : paneGuide();
+  pane.scrollTop = 0;
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab],[data-line],[data-st],[data-k]');
+  if (!t) return;
+  if (svg.contains(t) && moved > 4) return;
+  if (t.dataset.tab) { state.tab = t.dataset.tab; renderTabs(); renderPane(); return; }
+  if (t.dataset.k != null && t.closest('#pane')) { stop(); setStop(+t.dataset.k); return; }
+  if (t.dataset.line != null) {
+    const i = +t.dataset.line;
+    if (t.dataset.lens) setLens(t.dataset.lens);
+    selectLine(state.sel === i && t.classList.contains('lrow') ? null : i);
+    if (state.sel == null) { state.tab = 'guide'; renderTabs(); renderPane(); }
+    return;
+  }
+  if (t.dataset.st) {
+    violG.classList.toggle('hot', !!t.dataset.viol);
+    selectStation(t.dataset.st); ringAt(t.dataset.st);
+  }
+});
+svg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const t = e.target.closest('[data-line],[data-st]'); if (t) { e.preventDefault(); e.stopPropagation(); t.dispatchEvent(new MouseEvent('click', { bubbles: true })); } } });
+$('#lens-test').onclick = () => setLens('test');
+$('#lens-live').onclick = () => setLens('live');
+$('#prev').onclick = () => { stop(); setStop(state.k - 1); };
+$('#next').onclick = () => { stop(); setStop(state.k + 1); };
+$('#play').onclick = play;
+$('#howto').onclick = () => { state.tab = 'guide'; renderTabs(); renderPane(); const l = $('#legend'); if (l) l.scrollIntoView({ block: 'start' }); };
+document.addEventListener('keydown', e => {
+  if (state.sel == null || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = e.target.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.key === 'ArrowRight') { e.preventDefault(); stop(); setStop(state.k + 1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); stop(); setStop(state.k - 1); }
+  else if (e.key === ' ' && tag !== 'BUTTON' && tag !== 'SUMMARY' && !e.target.closest('svg')) { e.preventDefault(); play(); }
+  else if (e.key === 'Escape') { selectLine(null); state.tab = 'guide'; renderTabs(); renderPane(); }
+});
+
+setLens('test');
+renderTabs();
+})();
+</script>
+</body>
+</html>

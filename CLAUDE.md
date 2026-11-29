@@ -13,6 +13,8 @@ A proof of concept with two packages in `src/`:
 
 **Status: ideation-phase POC.** Scope and approach are undecided. Code existing for something does not make it a decision. Before extending or redesigning, read the README sections "Open questions" and "Handoff for future agents", and ask the user when a task depends on an open question.
 
+`mocks/` holds three interactive UI design mocks (`atlas.html`, `metro.html`, `recon.html`) added after the POC. They are static pages that read `mocks/data.js`, a snapshot of `graph.db` written by `uv run python mocks/export_data.py`. They are sketches: not served by `observer serve`, not covered by tests, and nothing in `src/` imports from there. Do not wire them into `observer` or treat one as the chosen view without asking; `mocks/README.md` records where that work stopped and what it found.
+
 ## Commands
 
 ```sh

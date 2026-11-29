@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Observer Recon</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Barlow+Semi+Condensed:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  /* Layout: the world map fills the screen; a command sidebar on the right holds the radar,
+     then Selection / Missions / Intel. Top bar is a resource-style readout. Single dusk theme. */
+  :root {
+    color-scheme: dark;
+    --chrome: #17181a; --panel: #1f2123; --panel-2: #292c2f; --line: #3a3e42; --line-2: #54595e;
+    --ink: #ece8dd; --ink-2: #b6b2a6; --ink-3: #85827a;
+    --order: #ffb31a; --port: #45d3cc; --breach: #ff5140; --hazard: #ff8f2e; --unmapped: #e889dc; --ok: #9ad672;
+    --shroud: #060708; --wild: #121416;
+    --road: #a9adab; --road-line: #1f2224; --dirt: #a58a62; --pad: #8a8c84; --pad-line: #6c6e66; --fence: #26282a;
+    --glass: #ffd98a; --map-ink: #101214;
+    /* ground per territory as "H S% L%": entry strip, then the contract layers below it in order */
+    --g-0: 212 15% 30%; --g-1: 152 17% 27%; --g-2: 38 27% 30%; --g-3: 14 24% 29%; --g-4: 250 17% 32%; --g-5: 186 20% 28%;
+    --f-display: "Chakra Petch", "Barlow Semi Condensed", system-ui, sans-serif;
+    --f-body: "Barlow Semi Condensed", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-map: "Barlow Condensed", "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+    --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--chrome); color: var(--ink); font: 15px/1.4 var(--f-body); overflow: hidden; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+  :focus-visible { outline: 2px solid var(--order); outline-offset: 2px; }
+  h1, h2, h3, p { margin: 0; }
+  kbd { font: 600 10px var(--f-mono); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--ink-2); }
+  .mono { font-family: var(--f-mono); }
+
+  #app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .fatal { padding: 40px; font-family: var(--f-mono); }
+
+  .bar { display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; padding-block: 8px; border-bottom: 1px solid var(--line);
+         padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .mark { width: 22px; height: 22px; border: 2px solid var(--order); border-radius: 50%; position: relative; flex: none; }
+  .mark::after { content: ""; position: absolute; left: 50%; top: 50%; width: 9px; height: 2px; background: var(--order); transform-origin: 0 50%; transform: rotate(-40deg); }
+  .brand h1 { font: 700 19px/1 var(--f-display); letter-spacing: .06em; text-transform: uppercase; }
+  .sha { font: 400 11px var(--f-mono); color: var(--ink-3); }
+  .read { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  .read div { display: flex; align-items: baseline; gap: 6px; padding: 3px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 2px;
+              font: 600 11px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+  .read b { font: 600 14px var(--f-mono); letter-spacing: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .read small { font: 400 11px var(--f-mono); color: var(--ink-3); letter-spacing: 0; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .btn { border: 1px solid var(--line-2); border-radius: 2px; padding: 4px 10px; font: 600 13px var(--f-body); color: var(--ink); background: var(--panel); white-space: nowrap; }
+  .btn:hover { border-color: var(--ink-2); }
+  .btn.on { border-color: var(--order); color: var(--order); }
+  .btn.go { background: var(--order); border-color: var(--order); color: #1a1405; }
+  .btn.go kbd { color: #1a1405; border-color: rgb(0 0 0 / .45); }
+  .btn.warn { border-color: var(--breach); color: var(--breach); }
+  .btn:disabled { opacity: .45; cursor: default; }
+
+  .main { display: grid; grid-template-columns: minmax(0, 1fr) 344px; min-height: 0; position: relative; }
+  .stage { position: relative; min-width: 0; min-height: 0; background: var(--shroud); overflow: hidden; outline-offset: -2px; touch-action: none; cursor: grab; }
+  .stage.drag { cursor: grabbing; } .stage.point { cursor: pointer; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .mission { position: absolute; top: 10px; left: max(12px, env(safe-area-inset-left, 0px)); max-width: min(520px, calc(100% - 24px)); background: rgb(23 24 26 / .92); border: 1px solid var(--order); border-radius: 2px;
+             padding: 8px 10px; display: grid; gap: 4px; }
+  .mission .top { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .mission .k { font: 600 10px var(--f-display); letter-spacing: .12em; text-transform: uppercase; color: var(--order); }
+  .mission .r { font: 600 13px var(--f-mono); overflow-wrap: anywhere; }
+  .mission .n { font: 400 12px var(--f-mono); color: var(--ink-2); margin-left: auto; }
+  .mission .next { font-size: 14px; color: var(--ink-2); } .mission .next b { color: var(--ink); font-family: var(--f-mono); font-size: 12.5px; }
+  .mission .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+  .zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px; }
+  .zoom .btn { text-align: center; min-width: 34px; padding: 4px 6px; background: rgb(23 24 26 / .9); }
+  .feed { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 12px; padding-left: max(12px, env(safe-area-inset-left, 0px));
+          background: linear-gradient(to top, rgb(6 7 8 / .9), rgb(6 7 8 / .55)); font: 500 14px var(--f-body); color: var(--ink); min-height: 30px; pointer-events: none; }
+  .feed b { font: 600 12.5px var(--f-mono); } .feed .gain { color: var(--order); } .feed .bad { color: var(--breach); }
+  .tip { position: absolute; pointer-events: none; background: rgb(16 18 20 / .95); border: 1px solid var(--line-2); border-radius: 2px; padding: 3px 7px; font: 500 12px var(--f-mono); white-space: nowrap; z-index: 3; }
+  .fhint { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: rgb(16 18 20 / .92); border: 1px solid var(--line-2); border-radius: 2px; padding: 3px 10px; font-size: 13px; color: var(--ink-2); pointer-events: none; white-space: nowrap; }
+  .start { position: absolute; inset: 0; display: grid; place-items: end center; background: rgb(6 7 8 / .3); padding: 16px 16px 56px; }
+  .start .box { background: var(--panel); border: 1px solid var(--line-2); border-top: 3px solid var(--order); padding: 18px 22px; max-width: 470px; display: grid; gap: 10px; justify-items: start; }
+  .start h2 { font: 700 22px/1.1 var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+  .start p { color: var(--ink-2); }
+  .start .keys { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+  .start .btn { font-size: 15px; padding: 7px 16px; }
+
+  .side { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+  .handle { display: none; }
+  .radar { position: relative; padding: 10px 12px 8px; padding-right: max(12px, env(safe-area-inset-right, 0px)); border-bottom: 1px solid var(--line); background: var(--chrome); }
+  #radar { display: block; width: 100%; border: 1px solid var(--line-2); background: var(--shroud); cursor: crosshair; touch-action: none; }
+  .radar span { position: absolute; left: 18px; top: 14px; font: 600 10px var(--f-display); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); pointer-events: none; text-shadow: 0 0 4px #000; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
+  .tabs button { padding: 8px 4px; text-align: center; font: 600 12px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); border-bottom: 2px solid transparent; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--order); }
+  .tabs small { font: 400 11px var(--f-mono); letter-spacing: 0; }
+  .panel { overflow: auto; padding: 12px; padding-right: max(12px, env(safe-area-inset-right, 0px)); min-height: 0; overscroll-behavior: contain; }
+  .panel h2 { font: 600 17px/1.2 var(--f-body); overflow-wrap: anywhere; }
+  .panel h2.m { font: 600 14px/1.3 var(--f-mono); }
+  .eyebrow { font: 600 10px var(--f-display); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 3px; display: flex; justify-content: space-between; gap: 8px; }
+  .rid { font: 400 11px var(--f-mono); color: var(--ink-3); overflow-wrap: anywhere; margin: 2px 0 6px; }
+  .sum { color: var(--ink-2); margin: 6px 0; }
+  .tags { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0; }
+  .tag { font: 600 10px var(--f-display); letter-spacing: .08em; text-transform: uppercase; border: 1px solid var(--line-2); border-radius: 2px; padding: 1px 6px; color: var(--ink-2); }
+  .tag.q { color: var(--order); border-color: var(--order); } .tag.bad { color: var(--breach); border-color: var(--breach); }
+  .tag.port { color: var(--port); border-color: var(--port); } .tag.haz { color: var(--hazard); border-color: var(--hazard); } .tag.un { color: var(--unmapped); border-color: var(--unmapped); }
+  .sub { font: 600 10px var(--f-display); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); margin: 14px 0 4px; }
+  .nums { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); margin: 8px 0; }
+  .nums div { padding: 5px 7px; border-left: 1px solid var(--line); min-width: 0; } .nums div:first-child { border-left: 0; }
+  .nums span { display: block; font: 600 9.5px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+  .nums b { font: 600 14px var(--f-mono); font-variant-numeric: tabular-nums; } .nums b.bad { color: var(--breach); } .nums b.no { color: var(--ink-3); font-weight: 400; }
+  .rows { display: grid; }
+  .row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 6px; align-items: baseline; padding: 4px 2px; border-top: 1px solid var(--line); width: 100%; }
+  .row:first-child { border-top: 0; }
+  button.row:hover:not(:disabled) { background: var(--panel-2); }
+  button.row:disabled { cursor: default; opacity: .55; }
+  .row .nm { font: 500 12px var(--f-mono); overflow-wrap: anywhere; min-width: 0; }
+  .row .nm small { display: block; font: 400 12.5px var(--f-body); color: var(--ink-3); }
+  .row .n { font: 400 11px var(--f-mono); color: var(--ink-3); white-space: nowrap; }
+  .sw { width: 14px; height: 4px; border-radius: 1px; background: var(--road); align-self: center; }
+  .sw.dirt { background: var(--dirt); } .sw.port, .sw.injected { background: var(--port); } .sw.uplink { background: var(--order); }
+  .sw.breach { background: repeating-linear-gradient(90deg, var(--breach) 0 4px, #2a0d0a 4px 7px); height: 5px; }
+  .sig { font: 400 12px/1.45 var(--f-mono); background: var(--chrome); border: 1px solid var(--line); padding: 6px 8px; overflow-wrap: anywhere; margin: 6px 0; }
+  .via { border-left: 3px solid var(--order); padding: 4px 0 4px 8px; margin: 8px 0; color: var(--ink-2); font-size: 14px; } .via b { font: 600 12px var(--f-mono); color: var(--ink); }
+  .code { background: var(--chrome); border: 1px solid var(--line); overflow: auto; max-height: 300px; font: 400 11.5px/1.5 var(--f-mono); margin: 4px 0; }
+  .cl { display: grid; grid-template-columns: 34px max-content; } .cl i { font-style: normal; color: var(--ink-3); text-align: right; padding-right: 8px; user-select: none; }
+  .cl code { font: inherit; white-space: pre; padding-right: 10px; } .cl.hl { background: rgb(255 179 26 / .16); box-shadow: inset 3px 0 var(--order); }
+  .tk-c { color: #8a8f86; } .tk-s { color: #b8d68a; } .tk-d { color: var(--order); } .tk-k { color: #8fb7ff; } .tk-n { color: #e6a36e; }
+  .muted { color: var(--ink-3); } .small { font-size: 13.5px; }
+  .mlist { display: grid; }
+  .mrow { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 6px 2px; border-top: 1px solid var(--line); width: 100%; }
+  .mrow:first-child { border-top: 0; } .mrow:hover { background: var(--panel-2); }
+  .mrow .mt { font: 700 10.5px var(--f-mono); color: var(--ink-2); } .mrow .p { font: 500 12.5px var(--f-mono); overflow-wrap: anywhere; }
+  .mrow .p small { display: block; font: 400 12.5px var(--f-body); color: var(--ink-3); } .mrow .st { font: 400 11px var(--f-mono); color: var(--ink-3); white-space: nowrap; }
+  .mrow.done .st { color: var(--ok); } .mrow.act .p { color: var(--order); }
+  .stops { display: grid; margin-top: 6px; }
+  .stop { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; padding: 3px 0; align-items: baseline; width: 100%; }
+  .stop .i { font: 600 10.5px var(--f-mono); color: var(--ink-3); text-align: right; }
+  .stop .nm { font: 500 12px var(--f-mono); overflow-wrap: anywhere; } .stop .nm small { display: block; font: 400 12px var(--f-body); color: var(--ink-3); }
+  .stop.done .nm { color: var(--ink-3); } .stop.done .i { color: var(--ok); } .stop.next .nm, .stop.next .i { color: var(--order); }
+  .meter { height: 4px; background: var(--panel-2); margin: 8px 0; } .meter i { display: block; height: 100%; background: var(--order); }
+  .intel { border-top: 1px solid var(--line); padding: 8px 2px; display: grid; gap: 2px; width: 100%; } .intel:first-of-type { border-top: 0; }
+  button.intel:hover { background: var(--panel-2); }
+  .intel .k { font: 600 10px var(--f-display); letter-spacing: .12em; text-transform: uppercase; }
+  .intel .k.violation { color: var(--breach); } .intel .k.unmapped { color: var(--unmapped); } .intel .k.derelict { color: var(--ink-2); } .intel .k.idle { color: var(--ink-2); } .intel .k.hazard { color: var(--hazard); }
+  .intel p { font-size: 14px; color: var(--ink-2); } .intel.unk p { color: var(--ink-3); }
+
+  .note { font: 400 11px var(--f-mono); color: var(--ink-3); padding-block: 4px; border-top: 1px solid var(--line);
+          padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+  .sheet { position: absolute; inset: 0; z-index: 5; background: rgb(6 7 8 / .72); display: grid; place-items: center; padding: 16px; }
+  .sheet .box { background: var(--panel); border: 1px solid var(--line-2); border-top: 3px solid var(--order); max-width: 760px; width: 100%; max-height: 100%; overflow: auto; padding: 18px 20px; }
+  .sheet header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .sheet h2 { font: 700 18px var(--f-display); letter-spacing: .05em; text-transform: uppercase; }
+  .leg { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr); gap: 0 14px; }
+  .leg dt, .leg dd { margin: 0; padding: 7px 0; border-top: 1px solid var(--line); } .leg dt { font-weight: 600; } .leg dd { color: var(--ink-2); }
+  .leg dt i { display: inline-block; width: 22px; height: 5px; margin-right: 8px; vertical-align: middle; background: var(--road); }
+  .confirm { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+
+  @media (max-width: 760px) {
+    .bar { gap: 6px 10px; } .brand h1 { font-size: 16px; } .sha { display: none; } .read { margin-left: 0; order: 3; width: 100%; } .read div { padding: 2px 6px; flex: 1 1 auto; justify-content: center; }
+    .btns { margin-left: auto; } #b-legend { font-size: 0; } #b-legend::before { content: "Legend"; font-size: 13px; }
+    .main { grid-template-columns: minmax(0, 1fr); }
+    .side { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; border-left: 0; border-top: 1px solid var(--line-2); grid-template-rows: auto auto minmax(0, 1fr); max-height: 62%; }
+    .handle { display: block; grid-row: 1; text-align: center; padding: 3px; font: 600 10px var(--f-display); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--line); }
+    .radar { display: none; } .tabs { grid-row: 2; } .panel { grid-row: 3; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+    .side:not(.open) .panel { display: none; }
+    .feed { bottom: 62px; background: rgb(6 7 8 / .8); font-size: 13px; } .fhint { display: none; }
+    .leg { grid-template-columns: minmax(0, 1fr); } .leg dd { border-top: 0; padding-top: 0; }
+    .note { font-size: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Observer Recon</h1><span class="sha" id="sha"></span></div>
+    <div class="read" id="read" aria-live="off"></div>
+    <div class="btns">
+      <button class="btn" id="b-fast" type="button" aria-pressed="false" title="Drive faster (or hold Shift)">Fast</button>
+      <button class="btn" id="b-legend" type="button">How to read the map</button>
+      <button class="btn" id="b-new" type="button">New run</button>
+    </div>
+  </header>
+  <div class="main">
+    <section class="stage" id="stage" tabindex="0" aria-label="World map of the codebase. Click a base to send the rover, W A S D to drive, arrow keys to pan.">
+      <canvas id="cv"></canvas>
+      <div class="mission" id="mission" hidden></div>
+      <div class="zoom">
+        <button class="btn" id="z-in" type="button" aria-label="Zoom in">+</button>
+        <button class="btn" id="z-out" type="button" aria-label="Zoom out">&minus;</button>
+        <button class="btn" id="z-rover" type="button" title="Centre on the rover">Rover</button>
+      </div>
+      <div class="tip" id="tip" hidden></div>
+      <div class="fhint" id="fhint" hidden>Click the map to use the keyboard</div>
+      <div class="feed" id="feed" aria-live="polite"></div>
+      <div class="start" id="start">
+        <div class="box">
+          <h2>Survey the codebase</h2>
+          <p>The package is a territory under shroud. Bases are modules, buildings are functions, roads are dependencies. The rover drives only where a dependency exists, and what it uncovers stays lit.</p>
+          <button class="btn go" id="b-start" type="button">Click to start</button>
+          <div class="keys"><span>Click a base or a road sign to send the rover</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive</span><span><kbd>Space</kbd> next waypoint</span><span>Drag to pan, wheel to zoom</span></div>
+        </div>
+      </div>
+    </section>
+    <aside class="side" id="side">
+      <button class="handle" id="handle" type="button">Panel</button>
+      <div class="radar"><canvas id="radar" aria-label="Radar: the whole world with the shroud applied"></canvas><span>Radar</span></div>
+      <div class="tabs" role="tablist">
+        <button role="tab" data-tab="sel" type="button" aria-selected="true">Selection</button>
+        <button role="tab" data-tab="mis" type="button" aria-selected="false">Missions <kbd>M</kbd></button>
+        <button role="tab" data-tab="int" type="button" aria-selected="false">Intel <kbd>I</kbd></button>
+      </div>
+      <div class="panel" id="panel"></div>
+    </aside>
+    <div class="sheet" id="sheet" hidden></div>
+  </div>
+  <footer class="note">Mock. Real data from relay @875c605. Summaries are hand-written stand-ins for LLM labels.</footer>
+</div>
+<script src="data.js"></script>
+<script>
+(() => {
+'use strict';
+const D = window.OBSERVER_DATA;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+if (!D) { $('#app').innerHTML = '<p class="fatal">data.js did not load. Keep it in the same folder as this file.</p>'; return; }
+
+/* ================= the graph, as bases, buildings and roads ================= */
+const PKG = D.meta.package + '.';
+const byId = new Map(D.nodes.map(n => [n.id, n]));
+const kids = new Map();
+for (const n of D.nodes) { if (!kids.has(n.parent)) kids.set(n.parent, []); kids.get(n.parent).push(n); }
+const rank = new Map(D.layers.map(l => [l.module, l.rank]));
+const short = id => id.startsWith('route:') ? id.slice(6) : id.startsWith(PKG) ? id.slice(PKG.length) : id;
+const baseOf = id => { let n = byId.get(id); while (n && n.kind !== 'module' && n.kind !== 'group') n = byId.get(n.parent); return n ? n.id : null; };
+const local = id => { const r = baseOf(id); return r && id.startsWith(r + '.') ? id.slice(r.length + 1).replace(/\.<locals>/g, '') : short(id); };
+const byLine = (a, b) => (a.line_start || 0) - (b.line_start || 0);
+const isCode = n => n.kind === 'function' || n.kind === 'class';
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const testRequests = Number((D.producers.find(p => p.source === 'synthetic')?.info.match(/requests=(\d+)/) || [])[1] || 0);
+$('#sha').textContent = `${D.meta.package} @${(D.meta.commit || '').slice(0, 7)}`;
+
+const bases = new Map();
+for (const n of D.nodes) {
+  if (n.kind !== 'module' && n.kind !== 'group') continue;
+  const rk = n.kind === 'group' ? 0 : (rank.get(n.layer) ?? 0);
+  bases.set(n.id, { id: n.id, node: n, isUplink: n.kind === 'group', outside: n.kind === 'module' && !n.layer, rank: rk,
+    terr: rk > 0 ? n.layer : '@entry', roads: [], buildings: [], gates: {} });
+}
+const UP = [...bases.values()].find(b => b.isUplink);
+const mods = [...bases.values()].filter(b => !b.isUplink);
+
+const neverRan = new Map(D.findings.never_ran.map(f => [f.id, f]));
+const unmappedBySrc = new Map();
+for (const s of D.findings.runtime_only) { if (!unmappedBySrc.has(s.src)) unmappedBySrc.set(s.src, []); unmappedBySrc.get(s.src).push(s.dst); }
+function flagsOf(id) {
+  const n = byId.get(id), f = neverRan.get(id), live = n.stats.live?.['*'];
+  const idle = !!f && rank.get(n.layer) === 0;
+  return { idle, derelict: !!f && !idle, hazard: !!live && live.calls >= 20 && live.errors / live.calls >= .25,
+    protocol: !!n.is_protocol || !!byId.get(n.parent)?.is_protocol, wrapper: !!n.is_wrapper };
+}
+
+/* buildings: the top-level functions and classes of a module; a route is a building of the uplink field */
+const bldOf = new Map();
+for (const b of bases.values()) {
+  const tops = (kids.get(b.id) || []).filter(n => b.isUplink ? n.kind === 'route' : isCode(n)).sort(b.isUplink ? (x, y) => x.name.localeCompare(y.name) : byLine);
+  for (const n of tops) {
+    const B = { id: n.id, node: n, base: b, methods: (kids.get(n.id) || []).filter(isCode).sort(byLine) };
+    const all = []; (function walk(m) { all.push(m); bldOf.set(m.id, B); for (const k of kids.get(m.id) || []) if (isCode(k)) walk(k); })(n);
+    B.all = all; B.flags = flagsOf(n.id);
+    B.hazard = all.some(m => flagsOf(m.id).hazard); B.ran = all.some(m => m.stats.synthetic); B.dead = all.filter(m => neverRan.has(m.id));
+    b.buildings.push(B);
+  }
+}
+
+/* module-level roll-up of imports and calls */
+const pairs = new Map();
+const pairOf = (a, b) => { const k = a + '>' + b; if (!pairs.has(k)) pairs.set(k, { a, b, imp: false, line: null, violation: null, test: 0, live: 0, stat: 0, ports: new Set() }); return pairs.get(k); };
+const routeHandler = new Map();
+for (const e of D.edges) {
+  const a = baseOf(e.src), b = baseOf(e.dst);
+  if (e.kind === 'route') routeHandler.set(e.src.slice(6), e);
+  if (!a || !b || a === b) continue;
+  if (e.kind === 'import') { const p = pairOf(a, b); p.imp = true; p.line = e.line; p.violation = e.violation; }
+  else if (e.kind === 'call') {
+    const p = pairOf(a, b);
+    p.test += e.synthetic['*']?.count || 0; p.live += e.live['*']?.count || 0; p.stat += e.static || 0;
+    if (e.via_port) p.ports.add(short(e.via_port).split('.').slice(-2, -1)[0]);
+  }
+}
+const roads = [], roadKey = new Map();
+function addRoad(a, b, type, p) {
+  const r = { a, b, type, p, poly: [], len: 0 }; roads.push(r); roadKey.set(a + '>' + b, r);
+  bases.get(a).roads.push({ road: r, out: true, other: b }); bases.get(b).roads.push({ road: r, out: false, other: a }); return r;
+}
+for (const p of pairs.values()) {
+  const A = bases.get(p.a), B = bases.get(p.b);
+  if (!A || !B || A.isUplink || B.isUplink) continue;
+  if (!p.imp && !(p.test > 0 || p.stat > 0)) continue;               // live-only span pairings are not roads
+  addRoad(p.a, p.b, p.violation ? 'breach' : p.imp ? (p.test ? 'paved' : 'dirt') : p.ports.size ? 'port' : 'injected', p);
+}
+for (const route of D.routes) {
+  const e = routeHandler.get(route); if (!e) continue;
+  const hb = baseOf(e.dst), r = roadKey.get(UP.id + '>' + hb) || addRoad(UP.id, hb, 'uplink', { test: 0, live: 0, routes: [], ports: new Set() });
+  r.p.test += e.synthetic[route]?.count || 0; r.p.live += e.live[route]?.count || 0; r.p.routes.push(route);
+}
+const roadBetween = (a, b) => roadKey.get(a + '>' + b) || roadKey.get(b + '>' + a);
+const ROAD_NAME = { paved: 'Paved road', dirt: 'Dirt track', port: 'Port conduit', injected: 'Conduit', breach: 'Violation road', uplink: 'Uplink road' };
+function roadFact(r) {
+  const p = r.p, A = short(r.a), B = short(r.b), calls = p.test ? `${p.test} calls crossed it in tests${p.live ? `, ${p.live} live` : ''}` : 'no call crossed it in tests';
+  if (r.type === 'uplink') return `FastAPI hands ${plural(p.routes.length, 'route')} to handlers in ${B}. ${p.test} test requests.`;
+  if (r.type === 'breach') return `${A} imports ${B} at line ${p.line}. The contract "${p.violation}" forbids it.`;
+  if (r.type === 'port') return `${A} calls ${B} through ${[...p.ports].join(', ')}, a Protocol port. No import behind it; ${calls}.`;
+  if (r.type === 'injected') return `${A} calls ${B} on an object it was handed. No import behind it; ${calls}.`;
+  if (r.type === 'dirt') return `${A} imports ${B}${p.line ? ` at line ${p.line}` : ''}, for types or constants; ${calls}.`;
+  return `${A} imports ${B}${p.line ? ` at line ${p.line}` : ''}; ${calls}.`;
+}
+
+/* ================= world layout: a street grid, territories by contract rank ================= */
+const PX = 420, PY = 350, GX = 48, GY = 60, M = 70;
+const NC = Math.max(6, Math.min(9, Math.ceil(Math.sqrt(mods.length * 1.8))));
+const US = Math.min(4, NC - 2);
+UP.col = 0; UP.row = 0; UP.span = US;
+{ let ec = US, er = NC - 1;
+  for (const b of mods.filter(b => b.terr === '@entry').sort((a, b) => a.id.localeCompare(b.id))) { b.row = 0; b.span = 1; b.col = b.outside ? er-- : ec++; } }
+const terrs = [{ key: '@entry', name: 'Entry', tag: 'ENTRY · uplinks, composition root, code outside the contract', c0: 0, c1: NC, r0: 0, r1: 1, tone: 0 }];
+let NR = 1;
+{ const rks = [...new Set(D.layers.map(l => l.rank))].filter(r => r > 0).sort((a, b) => a - b); let tone = 1;
+  for (const rk of rks) {
+    const ls = D.layers.filter(l => l.rank === rk).map(l => ({ key: l.module, list: mods.filter(b => b.terr === l.module) })).filter(l => l.list.length);
+    if (!ls.length) continue;
+    const total = ls.reduce((s, l) => s + l.list.length, 0), sum = a => a.reduce((x, y) => x + y, 0);
+    let cols = ls.length === 1 ? [NC] : ls.map(l => Math.max(1, Math.round(NC * l.list.length / total)));
+    while (sum(cols) > NC) cols[cols.indexOf(Math.max(...cols))]--;
+    while (sum(cols) < NC) cols[cols.indexOf(Math.min(...cols))]++;
+    const rows = Math.max(...ls.map((l, i) => Math.ceil(l.list.length / cols[i])));
+    let c0 = 0;
+    ls.forEach((l, i) => {
+      const t = { key: l.key, name: short(l.key), tag: `${l.key.toUpperCase()} · layer ${rk}`, c0, c1: c0 + cols[i], r0: NR, r1: NR + rows, tone: tone++ };
+      terrs.push(t); place(l.list, t, rows); c0 += cols[i];
+    });
+    NR += rows;
+  } }
+function place(list, t, rows) {
+  const cols = t.c1 - t.c0, placed = b => b.row !== undefined;
+  // north of its own territory go the bases that are mostly used from above; hubs that others lean on go south
+  const aff = new Map(list.map(b => [b.id, b.roads.reduce((s, r) => { const o = bases.get(r.other); return s + (placed(o) ? 1 : o.terr === b.terr ? (r.out ? 1 : -1) : -1); }, 0)]));
+  const sorted = [...list].sort((a, b) => aff.get(b.id) - aff.get(a.id) || a.id.localeCompare(b.id)), per = Math.ceil(list.length / rows);
+  for (let i = 0; i < rows; i++) {
+    const grp = sorted.slice(i * per, (i + 1) * per);
+    const tx = new Map(grp.map(b => { const ps = b.roads.map(r => bases.get(r.other)).filter(placed); return [b.id, ps.length ? ps.reduce((s, o) => s + o.col + o.span / 2, 0) / ps.length : (t.c0 + t.c1) / 2]; }));
+    grp.sort((a, b) => tx.get(a.id) - tx.get(b.id) || a.id.localeCompare(b.id));
+    const off = Math.floor((cols - grp.length) / 2);
+    grp.forEach((b, j) => { b.col = t.c0 + off + j; b.row = t.r0 + i; b.span = 1; });
+  }
+}
+const W = 2 * M + NC * PX, H = 2 * M + NR * PY;
+for (const b of bases.values()) {
+  b.x = M + b.col * PX + GX; b.y = M + b.row * PY + GY; b.w = b.span * PX - 2 * GX; b.h = PY - 2 * GY; b.cx = b.x + b.w / 2; b.cy = b.y + b.h / 2;
+  if (b.row > 0) b.gates.n = { k: 'n', fx: b.cx, fy: b.y, nx: b.cx, ny: M + b.row * PY, dir: 'u', uses: [] };
+  if (b.row < NR - 1) b.gates.s = { k: 's', fx: b.cx, fy: b.y + b.h, nx: b.cx, ny: M + (b.row + 1) * PY, dir: 'd', uses: [] };
+}
+for (const t of terrs) { t.x = M + t.c0 * PX; t.y = M + t.r0 * PY; t.w = (t.c1 - t.c0) * PX; t.h = (t.r1 - t.r0) * PY; }
+const terrOf = new Map(terrs.map(t => [t.key, t]));
+
+/* street graph: a highway between every pair of rows, an avenue between every pair of columns */
+const G = new Map(), segs = [];
+const gnode = (x, y) => { const k = x + ',' + y; let n = G.get(k); if (!n) G.set(k, n = { k, x, y, adj: [] }); return n; };
+function link(a, b) {
+  const horiz = a.y === b.y, seg = { a, b, horiz, len: Math.abs(a.x - b.x) + Math.abs(a.y - b.y), uses: [] };
+  a.adj.push({ to: b, seg, dir: horiz ? 'r' : 'd' }); b.adj.push({ to: a, seg, dir: horiz ? 'l' : 'u' }); segs.push(seg);
+}
+for (let k = 1; k < NR; k++) {
+  const y = M + k * PY, xs = new Set(); for (let c = 0; c <= NC; c++) xs.add(M + c * PX);
+  for (const b of bases.values()) for (const g of Object.values(b.gates)) if (g.ny === y) xs.add(g.nx);
+  const arr = [...xs].sort((a, b) => a - b); arr.forEach((x, i) => { if (i) link(gnode(arr[i - 1], y), gnode(x, y)); });
+}
+for (let c = 0; c <= NC; c++) for (let k = 1; k < NR - 1; k++) link(gnode(M + c * PX, M + k * PY), gnode(M + c * PX, M + (k + 1) * PY));
+
+const OPP = { u: 'd', d: 'u', l: 'r', r: 'l' }, TURN = 46;
+function routeRoad(road) {
+  const A = bases.get(road.a), B = bases.get(road.b), dist = new Map(), prev = new Map(), open = [];
+  const push = (n, dir, c, p) => { const k = n.k + '|' + dir; if (dist.has(k) && dist.get(k) <= c) return; dist.set(k, c); prev.set(k, p); open.push({ n, dir, c, k }); };
+  for (const g of Object.values(A.gates)) push(gnode(g.nx, g.ny), g.dir, GY, { gate: g });
+  const goals = new Map(); for (const g of Object.values(B.gates)) goals.set(g.nx + ',' + g.ny, g);
+  let best = null;
+  while (open.length) {
+    open.sort((a, b) => b.c - a.c); const cur = open.pop();
+    if (dist.get(cur.k) < cur.c) continue;
+    if (best && cur.c >= best.c) break;
+    const g = goals.get(cur.n.k);
+    if (g && cur.dir !== g.dir) { const c = cur.c + GY + (cur.dir === OPP[g.dir] ? 0 : TURN); if (!best || c < best.c) best = { c, k: cur.k, gate: g }; }
+    for (const e of cur.n.adj) {
+      if (e.dir === OPP[cur.dir]) continue;
+      push(e.to, e.dir, cur.c + e.seg.len * (e.seg.uses.length ? .72 : 1) + (e.dir === cur.dir ? 0 : TURN), { k: cur.k, seg: e.seg, from: cur.n, to: e.to });
+    }
+  }
+  if (!best) { road.poly = [[A.cx, A.cy], [B.cx, B.cy]]; return; }
+  const steps = []; let k = best.k, p = prev.get(k);
+  while (p && !p.gate) { steps.unshift(p); k = p.k; p = prev.get(k); }
+  const ga = p.gate, gb = best.gate;
+  const pts = [[A.cx, A.cy], [ga.fx, ga.fy], [ga.nx, ga.ny]];
+  for (const s of steps) { s.seg.uses.push({ road, fwd: s.seg.a === s.from }); pts.push([s.to.x, s.to.y]); }
+  pts.push([gb.fx, gb.fy], [B.cx, B.cy]);
+  ga.uses.push({ road, fwd: true }); gb.uses.push({ road, fwd: false }); road.ga = ga.k; road.gb = gb.k;
+  const out = [];
+  for (const q of pts) {
+    const n = out.length;
+    if (n && out[n - 1][0] === q[0] && out[n - 1][1] === q[1]) continue;
+    if (n > 1 && ((out[n - 2][0] === out[n - 1][0] && out[n - 1][0] === q[0]) || (out[n - 2][1] === out[n - 1][1] && out[n - 1][1] === q[1]))) out[n - 1] = q; else out.push(q);
+  }
+  road.poly = out; road.len = out.reduce((s, q, i) => i ? s + Math.abs(q[0] - out[i - 1][0]) + Math.abs(q[1] - out[i - 1][1]) : 0, 0);
+}
+const TYPE_ORDER = { uplink: 0, paved: 1, port: 2, injected: 2, breach: 3, dirt: 4 };
+[...roads].sort((a, b) => TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || b.p.test - a.p.test || (a.a + a.b).localeCompare(b.a + b.b)).forEach(routeRoad);
+for (const r of roads) { const pl = r.poly; r.mid = pl[Math.floor(pl.length / 2)]; }
+
+/* base interiors: a driveway from gate to gate, buildings in rows on both sides */
+const BD = 32, BF = 9, ROWP = 60, BANNER = 36;
+for (const b of bases.values()) {
+  if (b.isUplink) {
+    const n = b.buildings.length, top = Math.ceil(n / 2), gap = 64, half = b.w / 2 - gap;      // two rows, clear of the central driveway
+    b.buildings.forEach((B, i) => { const r = i < top ? 0 : 1, j = r ? i - top : i, cnt = r ? n - top : top, n1 = Math.ceil(cnt / 2), n2 = cnt - n1;
+      B.w = 30; B.d = 30; B.x = (j < n1 ? b.x + half * (j + .5) / n1 : b.cx + gap + half * (j - n1 + .5) / Math.max(1, n2)) - 15; B.y = b.y + 44 + r * 84; });
+    continue;
+  }
+  for (const B of b.buildings) { B.w = B.node.kind === 'class' ? 44 + 11 * Math.min(B.methods.length, 8) : 52; B.d = BD; }
+  const halfW = (b.w - 44) / 2 - 8, rowsMax = Math.floor((b.h - BANNER - 6) / ROWP);
+  const pack = (list, slot) => { const rows = [[]]; let x = 0; for (const B of list) { const sw = Math.max(B.w, slot) + 8; if (x + sw > halfW + 8 && rows[rows.length - 1].length) { rows.push([]); x = 0; } rows[rows.length - 1].push([B, x, sw]); x += sw; } return rows; };
+  let cut = Math.ceil(b.buildings.length / 2), L, R, slot = 62;
+  for (let tries = 0; tries < 8; tries++) {
+    L = pack(b.buildings.slice(0, cut), slot); R = pack(b.buildings.slice(cut), slot);
+    if (L.length <= rowsMax && R.length <= rowsMax) break;
+    if (L.length > R.length + 1 && cut > 1) cut--; else if (R.length > L.length + 1) cut++; else slot = Math.max(38, slot - 8);
+  }
+  [[L, b.x + 8], [R, b.cx + 22]].forEach(([rows, x0]) => rows.forEach((row, ri) => row.forEach(([B, x, sw]) => { B.x = x0 + x + (sw - 8 - B.w) / 2; B.y = b.y + BANNER + Math.max(0, (b.h - BANNER - 10 - Math.max(L.length, R.length) * ROWP) / 2) + ri * ROWP; B.slot = sw - 8; })));
+}
+for (const B of new Set(bldOf.values())) { B.cx = B.x + B.w / 2; B.cy = B.y + B.d / 2; }
+
+/* signposts: per gate, where each road leads (right of the gate) and who uses this base (left) */
+for (const b of bases.values()) {
+  b.signs = [];
+  for (const g of Object.values(b.gates)) {
+    const mine = b.roads.filter(r => (r.out ? r.road.ga : r.road.gb) === g.k).sort((x, y) => TYPE_ORDER[x.road.type] - TYPE_ORDER[y.road.type] || y.road.p.test - x.road.p.test);
+    for (const out of [true, false]) {
+      const list = mine.filter(r => r.out === out), show = list.length > 3 ? list.slice(0, 2) : list;
+      show.forEach((r, i) => b.signs.push({ base: b, g, side: out ? 1 : -1, i, r }));
+      if (list.length > show.length) b.signs.push({ base: b, g, side: out ? 1 : -1, i: show.length, more: list.length - show.length, out });
+    }
+  }
+}
+
+/* ================= missions and intel ================= */
+const stopsCache = new Map();
+function stopsOf(route) {
+  if (stopsCache.has(route)) return stopsCache.get(route);
+  const stops = []; let skip = null, hidden = 0;
+  for (const s of D.paths[route] || []) {
+    if (skip !== null && s.depth > skip) { hidden++; continue; }
+    skip = null;
+    if (s.kind === 'framework') { skip = s.depth; hidden++; continue; }
+    if (bldOf.has(s.id)) stops.push(s);
+  }
+  const res = { stops, hidden, bases: new Set(stops.map(s => baseOf(s.id))).size };
+  stopsCache.set(route, res); return res;
+}
+const stopCounts = D.routes.map(r => stopsOf(r).stops.length), shortest = Math.min(...stopCounts), longest = Math.max(...stopCounts);
+
+const CATALOG = [];
+for (const v of D.findings.violations) { const r = roadBetween(v.src, v.dst);
+  CATALOG.push({ key: `violation:${v.src}>${v.dst}`, kind: 'violation', title: 'Contract violation', road: r, pt: r ? r.mid : [bases.get(v.src).cx, bases.get(v.src).cy], base: v.src,
+    text: `${v.src} imports ${v.dst} at line ${v.line}. The contract "${v.contract}" forbids it: ${byId.get(v.src).layer} may not import ${byId.get(v.dst).layer}.` }); }
+for (const s of D.findings.runtime_only) { const B = bldOf.get(s.dst);
+  CATALOG.push({ key: `unmapped:${s.src}>${s.dst}`, kind: 'unmapped', title: 'Call only the traces saw', pt: [B.cx, B.cy], base: baseOf(s.src), node: s.dst,
+    text: `${short(s.src)} called ${local(s.dst)} in the test traces, but static analysis found no such call. It is dispatched dynamically, so only a trace shows it.` }); }
+for (const n of D.nodes) {
+  if (!isCode(n) || !bldOf.has(n.id)) continue;
+  const f = flagsOf(n.id), nr = neverRan.get(n.id), live = n.stats.live?.['*'], B = bldOf.get(n.id), base = { pt: [B.cx, B.cy], base: B.base.id, node: n.id };
+  if (f.derelict) CATALOG.push({ key: `derelict:${n.id}`, kind: 'derelict', title: 'Derelict', ...base,
+    text: `${short(n.id)} never ran in ${testRequests} test requests, ${nr.no_static_caller ? 'and nothing in the package calls it.' : 'and its only caller never ran either.'}` });
+  if (f.idle) CATALOG.push({ key: `idle:${n.id}`, kind: 'idle', title: 'Idle entry point', ...base,
+    text: `${short(n.id)} belongs to the start-up path in the composition root. No test starts the app that way, so it never ran. Not dead, just not exercised.` });
+  if (f.hazard) CATALOG.push({ key: `hazard:${n.id}`, kind: 'hazard', title: 'Hazard', ...base,
+    text: `${short(n.id)} failed ${live.errors} of ${live.calls} live calls (${Math.round(100 * live.errors / live.calls)}%), p95 ${live.p95_ms?.toFixed(0)} ms.` });
+}
+const KIND_HINT = { violation: 'An import the contract forbids, somewhere under the shroud.', unmapped: 'A call only the traces saw.', derelict: 'Code that never ran and nothing reaches.', idle: 'Start-up code no test runs.', hazard: 'A function that fails often in live traffic.' };
+
+/* ================= run state, shroud, persistence ================= */
+const KEY = 'observer-recon-run-v1';
+const SG = 30, SCW = Math.ceil(W / SG), SCH = Math.ceil(H / SG), SS = 6;
+let grid, cells, S;
+const shc = document.createElement('canvas'); shc.width = Math.ceil(W / SS); shc.height = Math.ceil(H / SS);
+const shx = shc.getContext('2d');
+const css = getComputedStyle(document.documentElement), tok = n => css.getPropertyValue(n).trim();
+const C = Object.fromEntries(['chrome', 'ink', 'ink-2', 'ink-3', 'order', 'port', 'breach', 'hazard', 'unmapped', 'ok', 'shroud', 'wild', 'road', 'road-line', 'dirt', 'pad', 'pad-line', 'fence', 'glass', 'map-ink'].map(k => [k, tok('--' + k)]));
+const TONE = [0, 1, 2, 3, 4, 5].map(i => tok('--g-' + i).split(/\s+/).map(parseFloat));
+const hsl = (c, dl = 0, a = 1, ds = 0) => `hsl(${c[0]} ${Math.max(0, c[1] + ds)}% ${Math.max(0, Math.min(96, c[2] + dl))}% / ${a})`;
+const toneOf = b => TONE[terrOf.get(b.terr).tone % TONE.length];
+
+function fresh() { return { pts: [], at: UP.id, seen: [], visited: [UP.id], found: [], missions: {}, learned: [], active: null, fast: false }; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage may be blocked; the run still works */ } }
+function load() { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && Array.isArray(v.pts) && bases.has(v.at)) return { ...fresh(), ...v }; } catch (e) { /* ignore */ } return null; }
+const isRev = (x, y) => { const cx = Math.floor(x / SG), cy = Math.floor(y / SG); return cx >= 0 && cy >= 0 && cx < SCW && cy < SCH && grid[cy * SCW + cx] === 1; };
+function punch(x, y, R) {
+  const g = shx.createRadialGradient(x / SS, y / SS, R * .92 / SS, x / SS, y / SS, R * 1.14 / SS);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  shx.globalCompositeOperation = 'destination-out'; shx.fillStyle = g; shx.beginPath(); shx.arc(x / SS, y / SS, R * 1.14 / SS, 0, 7); shx.fill(); shx.globalCompositeOperation = 'source-over';
+  const r = R * .92, x0 = Math.max(0, Math.floor((x - r) / SG)), x1 = Math.min(SCW - 1, Math.floor((x + r) / SG)), y0 = Math.max(0, Math.floor((y - r) / SG)), y1 = Math.min(SCH - 1, Math.floor((y + r) / SG));
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const dx = (cx + .5) * SG - x, dy = (cy + .5) * SG - y, i = cy * SCW + cx; if (!grid[i] && dx * dx + dy * dy <= r * r) { grid[i] = 1; cells++; } }
+}
+function reveal(x, y, R) {
+  const r = R * .92, x0 = Math.max(0, Math.floor((x - r) / SG)), x1 = Math.min(SCW - 1, Math.floor((x + r) / SG)), y0 = Math.max(0, Math.floor((y - r) / SG)), y1 = Math.min(SCH - 1, Math.floor((y + r) / SG));
+  let need = false;        // skip when every cell in reach is already lit, so retracing a known road stores nothing
+  for (let cy = y0; cy <= y1 && !need; cy++) for (let cx = x0; cx <= x1; cx++) { const dx = (cx + .5) * SG - x, dy = (cy + .5) * SG - y; if (!grid[cy * SCW + cx] && dx * dx + dy * dy <= r * r) { need = true; break; } }
+  if (!need) return false;
+  x = Math.round(x); y = Math.round(y); S.pts.push([x, y, R]); punch(x, y, R); return true;
+}
+function resetShroud() { grid = new Uint8Array(SCW * SCH); cells = 0; shx.globalCompositeOperation = 'source-over'; shx.fillStyle = C.shroud; shx.fillRect(0, 0, shc.width, shc.height); for (const p of S.pts) punch(p[0], p[1], p[2]); }
+function revealBase(b) { let any = false; const n = Math.max(1, Math.round(b.w / 260)); for (let i = 0; i < n; i++) any = reveal(b.x + b.w * (i + .5) / n, b.cy, 300) || any; return any; }
+
+/* ================= static world painting ================= */
+const RS = Math.min(1.25, Math.sqrt(8.5e6 / (W * H)) * (innerWidth < 760 ? .8 : 1));
+const wc = document.createElement('canvas'); wc.width = Math.round(W * RS); wc.height = Math.round(H * RS);
+const rb = document.createElement('canvas');
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function segStyle(uses) {
+  let vol = 0, paved = false, dirt = false, pipe = false, breach = false, f = 0, r = 0;
+  for (const u of uses) { const t = u.road.type;
+    if (t === 'paved' || t === 'uplink') { paved = true; vol += u.road.p.test; } else if (t === 'dirt') dirt = true; else if (t === 'breach') breach = true; else pipe = true;
+    if (t === 'paved' || t === 'uplink') (u.fwd ? f++ : r++); }
+  const w = paved ? 10 + Math.min(16, 2.1 * Math.log2(1 + vol)) : dirt ? 9 : 0;
+  return { paved, dirt, pipe, breach, w, dir: f && !r ? 1 : r && !f ? -1 : 0 };
+}
+function paintWorld() {
+  const g = wc.getContext('2d'); g.setTransform(RS, 0, 0, RS, 0, 0);
+  const R = rng(875605);
+  g.fillStyle = C.wild; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 2600; i++) { g.fillStyle = `rgb(255 255 255 / ${.012 + R() * .02})`; g.fillRect(R() * W, R() * H, 2 + R() * 3, 1 + R() * 2); }
+  // ground per territory
+  for (const t of terrs) {
+    const c = TONE[t.tone % TONE.length];
+    g.save(); g.beginPath(); g.rect(t.x, t.y, t.w, t.h); g.clip();
+    g.fillStyle = hsl(c); g.fillRect(t.x, t.y, t.w, t.h);
+    for (let i = 0, n = t.w * t.h / 52000; i < n; i++) { const x = t.x + R() * t.w, y = t.y + R() * t.h, r = 60 + R() * 150, gr = g.createRadialGradient(x, y, 0, x, y, r), d = R() < .5 ? 5 : -5;
+      gr.addColorStop(0, hsl(c, d, .42)); gr.addColorStop(1, hsl(c, d, 0)); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    for (let i = 0, n = t.w * t.h / 520; i < n; i++) { g.fillStyle = hsl(c, R() < .5 ? 9 : -9, .2 + R() * .3); g.fillRect(t.x + R() * t.w, t.y + R() * t.h, 1 + R() * 3, 1 + R() * 2); }
+    for (let i = 0, n = t.w * t.h / 5200; i < n; i++) { const x = t.x + R() * t.w, y = t.y + R() * t.h; g.strokeStyle = hsl(c, R() < .6 ? -10 : 12, .5); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x - 3, y - 4); g.lineTo(x, y); g.lineTo(x + 3, y - 5); g.moveTo(x, y); g.lineTo(x + .5, y - 6); g.stroke(); }
+    let fs = Math.min(150, t.h * .46); g.font = `700 ${fs}px "Chakra Petch", sans-serif`; const label = t.name.toUpperCase(), tw = g.measureText(label).width;
+    if (tw > t.w * .8) { fs *= t.w * .8 / tw; g.font = `700 ${fs}px "Chakra Petch", sans-serif`; }
+    g.fillStyle = hsl(c, 16, .3); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, t.x + t.w / 2, t.y + t.h / 2 + fs * .04);
+    g.restore();
+    g.strokeStyle = hsl(c, 22, .5); g.lineWidth = 1.5; g.setLineDash([10, 8]); g.strokeRect(t.x + 2, t.y + 2, t.w - 4, t.h - 4); g.setLineDash([]);
+  }
+  // roads: every used street segment plus the gate stubs
+  const parts = segs.filter(s => s.uses.length).map(s => ({ x1: s.a.x, y1: s.a.y, x2: s.b.x, y2: s.b.y, st: segStyle(s.uses) }));
+  for (const b of bases.values()) for (const gt of Object.values(b.gates)) if (gt.uses.length) {
+    const st = segStyle(gt.uses.map(u => ({ road: u.road, fwd: gt.k === 's' ? u.fwd : !u.fwd })));   // drawn north to south
+    const ya = Math.min(gt.fy, gt.ny), yb = Math.max(gt.fy, gt.ny); parts.push({ x1: gt.fx, y1: ya, x2: gt.fx, y2: yb, st, stub: true });
+  }
+  const line = (p, o = 0, ext = 0) => { const h = p.y1 === p.y2; g.beginPath(); g.moveTo(p.x1 + (h ? -ext : o), p.y1 + (h ? o : -ext)); g.lineTo(p.x2 + (h ? ext : o), p.y2 + (h ? o : ext)); g.stroke(); };
+  g.lineCap = 'round';
+  for (const p of parts) { g.strokeStyle = 'rgb(10 11 12 / .5)'; g.lineWidth = (p.st.w || 6) + 7; line(p); }
+  for (const p of parts) if (!p.st.paved) {
+    if (p.st.dirt) { g.strokeStyle = C.dirt; g.lineWidth = p.st.w - 1; line(p); g.lineCap = 'butt'; g.strokeStyle = 'rgb(40 30 16 / .5)'; g.lineWidth = 1.4; g.setLineDash([12, 6]); line(p, -2.4); line(p, 2.4); g.setLineDash([]); g.lineCap = 'round'; }
+    else { g.strokeStyle = 'rgb(52 56 56 / .9)'; g.lineWidth = 5; line(p); }
+  }
+  for (const p of parts) if (p.st.paved) { g.strokeStyle = C.road; g.lineWidth = p.st.w; line(p); }
+  g.lineCap = 'butt';
+  for (const p of parts) if (p.st.paved) {
+    const w = p.st.w; g.strokeStyle = C['road-line']; g.globalAlpha = .5; g.lineWidth = 1; line(p, -(w / 2 - 1.8)); line(p, w / 2 - 1.8);
+    const len = Math.abs(p.x2 - p.x1) + Math.abs(p.y2 - p.y1), h = p.y1 === p.y2;
+    if (p.st.dir && len >= 56) {
+      g.globalAlpha = .75; g.lineWidth = 1.8; const d = p.st.dir, n = Math.max(1, Math.floor(len / 84));
+      for (let i = 0; i < n; i++) { const t = (i + .5) / n, x = p.x1 + (p.x2 - p.x1) * t, y = p.y1 + (p.y2 - p.y1) * t, a = Math.min(4.5, w / 2 - 3);
+        g.beginPath(); if (h) { g.moveTo(x - 3 * d, y - a); g.lineTo(x + 3 * d, y); g.lineTo(x - 3 * d, y + a); } else { g.moveTo(x - a, y - 3 * d); g.lineTo(x, y + 3 * d); g.lineTo(x + a, y - 3 * d); } g.stroke(); }
+    } else if (w >= 15 && len >= 40) { g.globalAlpha = .5; g.lineWidth = 1.2; g.setLineDash([9, 11]); line(p); g.setLineDash([]); }
+    g.globalAlpha = 1;
+  }
+  for (const p of parts) if (p.st.pipe) { const o = (p.st.w || 6) / 2 + 6;
+    g.lineCap = 'round'; g.strokeStyle = 'rgb(8 30 30 / .9)'; g.lineWidth = 5; line(p, o, o); g.strokeStyle = C.port; g.lineWidth = 2.6; line(p, o, o);
+    g.lineCap = 'butt'; g.strokeStyle = 'rgb(8 30 30 / .9)'; g.lineWidth = 2.8; g.setLineDash([2, 30]); line(p, o); g.setLineDash([]); }
+  for (const p of parts) if (p.st.breach) { const o = -((p.st.w || 6) / 2 + 7);
+    g.lineCap = 'round'; g.strokeStyle = '#3a0e0a'; g.lineWidth = 8.5; line(p, o, -o); g.lineCap = 'butt'; g.strokeStyle = C.breach; g.lineWidth = 6.5; g.setLineDash([7, 6]); line(p, o, -o); g.setLineDash([]); }
+  g.lineCap = 'butt';
+  // bases
+  for (const b of bases.values()) paintBase(g, b, R);
+  // calls only the traces saw: links between buildings inside a base
+  for (const s of D.findings.runtime_only) { const A = bldOf.get(s.src), B = bldOf.get(s.dst); if (!A || !B || A === B) continue;
+    const mx = (A.cx + B.cx) / 2, my = Math.min(A.y, B.y) - 12;
+    g.strokeStyle = 'rgb(30 10 28 / .8)'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(A.cx, A.cy); g.quadraticCurveTo(mx, my, B.cx, B.cy); g.stroke();
+    g.strokeStyle = C.unmapped; g.lineWidth = 1.8; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(A.cx, A.cy); g.quadraticCurveTo(mx, my, B.cx, B.cy); g.stroke(); g.setLineDash([]);
+    g.fillStyle = C.unmapped; g.beginPath(); g.arc(B.cx, B.cy, 2.6, 0, 7); g.fill(); }
+  paintRadarBase();
+}
+function paintBase(g, b, R) {
+  const c = toneOf(b);
+  g.fillStyle = 'rgb(0 0 0 / .3)'; g.fillRect(b.x + 5, b.y + 7, b.w, b.h);
+  g.fillStyle = C.pad; g.fillRect(b.x, b.y, b.w, b.h);
+  g.strokeStyle = C['pad-line']; g.globalAlpha = .45; g.lineWidth = 1; g.beginPath();
+  for (let x = b.x + 30; x < b.x + b.w; x += 30) { g.moveTo(x, b.y); g.lineTo(x, b.y + b.h); } for (let y = b.y + 30; y < b.y + b.h; y += 30) { g.moveTo(b.x, y); g.lineTo(b.x + b.w, y); } g.stroke(); g.globalAlpha = 1;
+  for (let i = 0; i < b.w * b.h / 900; i++) { g.fillStyle = `rgb(0 0 0 / ${.03 + R() * .06})`; g.fillRect(b.x + R() * b.w, b.y + R() * b.h, 2 + R() * 6, 1 + R() * 3); }
+  // driveway and plaza
+  g.fillStyle = C.road; const y0 = b.gates.n ? b.y : b.cy, y1 = b.gates.s ? b.y + b.h : b.cy; g.fillRect(b.cx - 8, y0, 16, y1 - y0);
+  g.beginPath(); g.arc(b.cx, b.cy, 17, 0, 7); g.fill();
+  g.strokeStyle = C['road-line']; g.globalAlpha = .55; g.lineWidth = 1.2; g.beginPath(); g.arc(b.cx, b.cy, 17, 0, 7); g.stroke(); g.beginPath(); g.arc(b.cx, b.cy, 9, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(b.cx - 8, y0); g.lineTo(b.cx - 8, b.cy - 15); g.moveTo(b.cx + 8, y0); g.lineTo(b.cx + 8, b.cy - 15); g.moveTo(b.cx - 8, b.cy + 15); g.lineTo(b.cx - 8, y1); g.moveTo(b.cx + 8, b.cy + 15); g.lineTo(b.cx + 8, y1); g.stroke(); g.globalAlpha = 1;
+  // fence with gate gaps
+  g.strokeStyle = C.fence; g.lineWidth = 2.4; g.strokeRect(b.x + 1.2, b.y + 1.2, b.w - 2.4, b.h - 2.4);
+  g.fillStyle = hsl(c, 30, 1, 6);
+  for (let x = b.x; x <= b.x + b.w; x += 24) { g.fillRect(x - 1.5, b.y - .5, 3, 3.4); g.fillRect(x - 1.5, b.y + b.h - 3, 3, 3.4); }
+  for (let y = b.y + 24; y < b.y + b.h; y += 24) { g.fillRect(b.x - .5, y - 1.5, 3.4, 3); g.fillRect(b.x + b.w - 3, y - 1.5, 3.4, 3); }
+  g.fillStyle = C.road; for (const gt of Object.values(b.gates)) g.fillRect(b.cx - 9, gt.fy - 4, 18, 8);
+  g.fillStyle = hsl(c, 34, 1, 8); for (const gt of Object.values(b.gates)) { g.fillRect(b.cx - 12, gt.fy - 3, 3, 6); g.fillRect(b.cx + 9, gt.fy - 3, 3, 6); }
+  for (const B of b.buildings) b.isUplink ? paintDish(g, B, c) : paintBuilding(g, B, c);
+}
+function paintDish(g, B, c) {
+  const x = B.cx, y = B.cy;
+  g.fillStyle = 'rgb(0 0 0 / .3)'; g.beginPath(); g.ellipse(x + 4, y + 7, 15, 12, 0, 0, 7); g.fill();
+  g.fillStyle = hsl(c, 4, 1); g.fillRect(x - 11, y - 6, 22, 20); g.fillStyle = hsl(c, -8, 1); g.fillRect(x - 11, y + 14, 22, 5);
+  g.fillStyle = hsl(c, 44, 1, -4); g.beginPath(); g.arc(x, y, 14, 0, 7); g.fill();
+  g.fillStyle = hsl(c, 30, 1, -4); g.beginPath(); g.arc(x + 1.5, y + 1.5, 9.5, 0, 7); g.fill();
+  g.strokeStyle = C.fence; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x - 9, y + 8); g.lineTo(x + 4, y - 5); g.stroke();
+  g.fillStyle = C.glass; g.beginPath(); g.arc(x + 4, y - 5, 2.4, 0, 7); g.fill();
+}
+function paintBuilding(g, B, c) {
+  const { x, y, w, d } = B, n = B.node, proto = !!n.is_protocol, func = n.kind === 'function', dead = func && neverRan.has(n.id);
+  if (proto) {            // a Protocol is a blueprint: outline only
+    g.fillStyle = 'rgb(120 170 220 / .16)'; g.fillRect(x, y, w, d + BF);
+    g.strokeStyle = '#1d3b5c'; g.lineWidth = 1.4; g.setLineDash([4, 3]); g.strokeRect(x + .7, y + .7, w - 1.4, d + BF - 1.4); g.setLineDash([]);
+    B.methods.slice(0, 16).forEach((m, i) => { const two = B.methods.length > 8; g.strokeStyle = '#1d3b5c'; g.lineWidth = 1; g.strokeRect(x + 7.5 + (i % 8) * 11, y + (two ? 7.5 + Math.floor(i / 8) * 12 : 13.5), 7, 7); });
+    return;
+  }
+  const roof = dead ? 'hsl(30 4% 30%)' : hsl(c, 32, 1, 10), roof2 = dead ? 'hsl(30 4% 24%)' : hsl(c, 22, 1, 10), face = dead ? 'hsl(30 4% 16%)' : hsl(c, 2, 1, 4);
+  g.fillStyle = 'rgb(0 0 0 / .32)'; g.fillRect(x + 4, y + 6, w, d + BF);
+  g.fillStyle = face; g.fillRect(x, y + d, w, BF);
+  g.fillStyle = roof; g.fillRect(x, y, w, d);
+  if (func) {             // pitched roof
+    g.fillStyle = roof2; g.fillRect(x, y + d / 2, w, d / 2);
+    g.strokeStyle = 'rgb(0 0 0 / .35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y + d / 2); g.lineTo(x + w, y + d / 2); g.stroke();
+    if (dead) { g.strokeStyle = 'rgb(0 0 0 / .6)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + 8, y + 5); g.lineTo(x + 22, y + d - 8); g.lineTo(x + 17, y + d - 3); g.moveTo(x + w - 8, y + 6); g.lineTo(x + w - 20, y + 17); g.stroke(); }
+    else if (n.stats.synthetic) { g.fillStyle = C.glass; for (let i = 0, k = Math.min(3, 1 + Math.floor(Math.log10(1 + n.stats.synthetic['*'].calls))); i < k; i++) g.fillRect(x + 7 + i * 13, y + d + 2.5, 6, 4); }
+  } else {                // flat roof with one unit per method
+    g.strokeStyle = 'rgb(0 0 0 / .3)'; g.lineWidth = 1; g.strokeRect(x + 3.5, y + 3.5, w - 7, d - 7);
+    B.methods.slice(0, 16).forEach((m, i) => { const two = B.methods.length > 8, ux = x + 7 + (i % 8) * 11, uy = y + (two ? 7 + Math.floor(i / 8) * 12 : 13), ran = !!m.stats.synthetic, gone = neverRan.has(m.id);
+      g.fillStyle = gone ? 'hsl(30 4% 16%)' : hsl(c, 6, 1); g.fillRect(ux, uy, 8, 8);
+      if (ran) { g.fillStyle = C.glass; g.fillRect(ux + 2, uy + 2, 4, 4); } });
+    if (B.ran) { g.fillStyle = C.glass; for (let i = 0, k = Math.max(1, Math.floor(w / 16)); i < k; i++) g.fillRect(x + 7 + i * 16, y + d + 2.5, 6, 4); }
+  }
+  g.strokeStyle = 'rgb(0 0 0 / .55)'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, w - 1, d + BF - 1);
+}
+function paintRadarBase() {
+  const k = 300 / W; rb.width = 300; rb.height = Math.round(H * k); const g = rb.getContext('2d');
+  g.fillStyle = C.wild; g.fillRect(0, 0, rb.width, rb.height); g.setTransform(k, 0, 0, k, 0, 0);
+  for (const t of terrs) { g.fillStyle = hsl(TONE[t.tone % TONE.length], 4); g.fillRect(t.x, t.y, t.w, t.h); }
+  g.lineCap = 'round';
+  for (const s of segs) if (s.uses.length) { const st = segStyle(s.uses); g.strokeStyle = st.breach && !st.paved ? C.breach : st.paved ? '#d6d8d2' : st.dirt ? C.dirt : C.port; g.lineWidth = st.paved ? 15 : 7; g.beginPath(); g.moveTo(s.a.x, s.a.y); g.lineTo(s.b.x, s.b.y); g.stroke(); }
+  for (const b of bases.values()) { g.fillStyle = '#d6d8d2'; for (const gt of Object.values(b.gates)) if (gt.uses.length) g.fillRect(gt.fx - 6, Math.min(gt.fy, gt.ny), 12, GY);
+    g.fillStyle = hsl(toneOf(b), 42, 1, 6); g.fillRect(b.x, b.y, b.w, b.h); }
+}
+
+/* ================= camera, rover, orders ================= */
+const stage = $('#stage'), cv = $('#cv'), ctx = cv.getContext('2d'), radar = $('#radar'), rx = radar.getContext('2d');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let vw = 0, vh = 0, dpr = 1;
+const cam = { x: UP.cx, y: UP.cy + 120, z: .85 }, ZMIN = .3, ZMAX = 1.7;
+let follow = true, started = false, sel = null, tab = 'sel', sheet = null;
+const R = { x: 0, y: 0, ang: Math.PI / 2, at: null, legs: [], path: null, pi: 0, pd: 0, moving: false, pending: null, autoTick: false, shift: false };
+const w2s = (x, y) => [(x - cam.x) * cam.z + vw / 2, (y - cam.y) * cam.z + vh / 2];
+const s2w = (x, y) => [(x - vw / 2) / cam.z + cam.x, (y - vh / 2) / cam.z + cam.y];
+function clampCam() { cam.z = Math.max(ZMIN, Math.min(ZMAX, cam.z)); const hw = vw / 2 / cam.z, hh = vh / 2 / cam.z, m = 30;
+  cam.x = 2 * hw >= W + 2 * m ? W / 2 : Math.max(hw - m, Math.min(W - hw + m, cam.x)); cam.y = 2 * hh >= H + 2 * m ? H / 2 : Math.max(hh - m, Math.min(H - hh + m, cam.y)); }
+function resize() { vw = stage.clientWidth; vh = stage.clientHeight; dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+  const rw = radar.clientWidth || 300; radar.width = Math.round(rw * dpr); radar.height = Math.round(rw * H / W * dpr); radar.style.height = Math.round(rw * H / W) + 'px'; }
+
+function say(html) { $('#feed').innerHTML = html; }
+function basePath(from, to) {
+  if (from === to) return [];
+  const dist = new Map([[from, 0]]), prev = new Map(), done = new Set();
+  for (;;) { let u = null, best = Infinity; for (const [k, d] of dist) if (!done.has(k) && d < best) { best = d; u = k; }
+    if (u === null) return null; if (u === to) break; done.add(u);
+    for (const r of bases.get(u).roads) { const d = best + r.road.len + 120; if (!dist.has(r.other) || d < dist.get(r.other)) { dist.set(r.other, d); prev.set(r.other, { from: u, r }); } } }
+  const legs = []; for (let k = to; k !== from;) { const p = prev.get(k); legs.unshift({ road: p.r.road, rev: !p.r.out }); k = p.from; } return legs;
+}
+function startLeg() {
+  const leg = R.legs[0]; R.path = leg.rev ? [...leg.road.poly].reverse() : leg.road.poly; R.pi = 0; R.pd = 0; R.moving = true;
+  if (leg.road.type === 'breach') discover(`violation:${leg.road.a}>${leg.road.b}`);
+}
+function go(legs, auto) {
+  if (!legs || !legs.length) return false;
+  R.legs = legs; R.autoTick = !!auto; follow = true; startLeg(); renderMission();
+  const last = legs[legs.length - 1], dest = last.rev ? last.road.a : last.road.b;
+  say(`Rover en route to <b>${esc(short(dest))}</b>${legs.length > 1 ? `, ${legs.length} roads` : ` on a ${ROAD_NAME[last.road.type].toLowerCase()}`}.`);
+  if (reduced) { while (R.moving) stepRover(1e6); }
+  return true;
+}
+function order(to) {
+  if (R.moving) { R.pending = to; say(`Order queued: <b>${esc(short(to))}</b> after the next base.`); return; }
+  if (to === R.at) { follow = true; return; }
+  if (!go(basePath(R.at, to))) say(`No chain of dependencies leads from ${esc(short(R.at))} to <b>${esc(short(to))}</b>.`);
+}
+function drive(dx, dy) {
+  if (R.moving) return;
+  const b = bases.get(R.at); let best = null, score = .3;
+  for (const r of b.roads) { const o = bases.get(r.other), vx = o.cx - b.cx, vy = o.cy - b.cy, l = Math.hypot(vx, vy) || 1;
+    const s = (vx * dx + vy * dy) / l + (S.visited.includes(o.id) ? 0 : .12) - r.road.len / 20000; if (s > score) { score = s; best = r; } }
+  if (best) go([{ road: best.road, rev: !best.out }]); else say(`No road leaves <b>${esc(short(b.id))}</b> in that direction. The signs at its gates list where you can go.`);
+}
+function arrive(id, final) {
+  const b = bases.get(id), first = !S.visited.includes(id); R.at = id; S.at = id; if (first) S.visited.push(id);
+  revealBase(b); scan();
+  if (final) {
+    const n = b.roads.length; say(`Rover arrived at <b>${esc(short(id))}</b>${first && b.node.title ? ', ' + esc(b.node.title.toLowerCase()) : ''}. ${plural(n, 'road')} lead${n === 1 ? 's' : ''} on.`);
+    if (R.autoTick) { R.autoTick = false; const nx = missionNext(); if (nx && baseOf(nx.stop.id) === id) tick(); }
+    else if (!sel || sel.kind === 'base') { sel = null; }
+  }
+  save(); renderAll();
+}
+function stepRover(dt) {
+  if (!R.moving) return;
+  let left = (S.fast || R.shift ? 820 : 300) * dt;
+  while (left > 0 && R.moving) {
+    const a = R.path[R.pi], b = R.path[R.pi + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (R.pd + left < L) { R.pd += left; left = 0; }
+    else { left -= L - R.pd; R.pi++; R.pd = 0; reveal(b[0], b[1], 230);
+      if (R.pi >= R.path.length - 1) {
+        const leg = R.legs.shift(), dest = leg.rev ? leg.road.a : leg.road.b;
+        if (R.pending) { const to = R.pending; R.pending = null; R.legs = []; R.moving = false; arrive(dest, to === dest); if (to !== dest) order(to); return; }
+        if (R.legs.length) { arrive(dest, false); startLeg(); } else { R.moving = false; arrive(dest, true); }
+      } }
+  }
+  const a = R.path[R.pi], b = R.path[Math.min(R.pi + 1, R.path.length - 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = R.pd / L;
+  R.x = a[0] + (b[0] - a[0]) * t; R.y = a[1] + (b[1] - a[1]) * t;
+  if (R.moving) { const ta = Math.atan2(b[1] - a[1], b[0] - a[0]); let d = ta - R.ang; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; R.ang += d * Math.min(1, dt * 12); }
+  if (Math.hypot(R.x - (R.lx || 0), R.y - (R.ly || 0)) >= 24) { R.lx = R.x; R.ly = R.y; if (reveal(R.x, R.y, 230)) scan(); }
+}
+function scan() {       // what did the last reveal uncover?
+  for (const b of bases.values()) if (!S.seen.includes(b.id) && isRev(b.cx, b.cy)) S.seen.push(b.id);
+  for (const c of CATALOG) if (!S.found.includes(c.key) && isRev(c.pt[0], c.pt[1]) && (c.kind !== 'violation' || !c.road || isRev(c.road.poly[1][0], c.road.poly[1][1]) || S.visited.includes(c.base))) discover(c.key);
+  renderRead();
+}
+function discover(key) {
+  if (S.found.includes(key)) return; const c = CATALOG.find(c => c.key === key); if (!c) return;
+  S.found.push(key); say(`<span class="${c.kind === 'violation' ? 'bad' : 'gain'}">Intel: ${esc(c.title)}.</span> ${esc(c.text)}`); renderRead(); if (tab === 'int') renderPanel(); renderTabs();
+}
+
+/* missions */
+function missionNext() { if (!S.active) return null; const q = stopsOf(S.active), i = S.missions[S.active] || 0; return i < q.stops.length ? { stop: q.stops[i], i, q } : null; }
+function startMission(route) {
+  S.active = route; if (S.learned.includes(route) || S.missions[route] === undefined) S.missions[route] = 0;
+  const q = stopsOf(route); say(`Mission accepted: <b>${esc(route)}</b>. ${q.stops.length} stops across ${plural(q.bases, 'base')}. Press Space for the first waypoint.`);
+  tab = 'mis'; save(); renderAll();
+}
+function advance() {
+  const nx = missionNext();
+  if (!nx) { follow = true; cam.x = R.x; cam.y = R.y; return; }
+  if (R.moving) { follow = true; return; }
+  const tb = baseOf(nx.stop.id); if (R.at === tb) return tick();
+  const cb = baseOf(nx.stop.caller), direct = cb && cb !== tb ? roadBetween(cb, tb) : null;
+  let legs = null;
+  if (direct) { const head = cb === R.at ? [] : basePath(R.at, cb); if (head) legs = [...head, { road: direct, rev: direct.a !== cb }]; }
+  if (!go(legs || basePath(R.at, tb), true)) say(`No road reaches <b>${esc(short(tb))}</b> from here.`);
+}
+function tick() {
+  const nx = missionNext(); if (!nx) return; const route = S.active, total = nx.q.stops.length, st = nx.stop;
+  S.missions[route] = nx.i + 1; sel = { kind: 'node', id: st.id, via: st, n: nx.i + 1 }; tab = 'sel';
+  if (nx.i + 1 === total) { if (!S.learned.includes(route)) S.learned.push(route); S.active = null;
+    say(`<span class="gain">Route learned: ${esc(route)}.</span> ${total} stops in ${plural(nx.q.bases, 'base')}, all in call order.`); }
+  else say(`Stop ${nx.i + 1} of ${total}: <b>${esc(local(st.id))}</b> in ${esc(short(baseOf(st.id)))}${st.via_port ? `, reached through port ${esc(short(st.via_port).split('.').slice(-2).join('.'))}` : ''}. Space for the next.`);
+  save(); renderAll();
+}
+
+/* ================= frame rendering ================= */
+const fitCache = new Map();
+function fit(text, font, maxW) {
+  const key = font + '|' + Math.round(maxW / 4) + '|' + text; let v = fitCache.get(key); if (v !== undefined) return v;
+  ctx.font = font; v = text; if (ctx.measureText(v).width > maxW) { let n = v.length; while (n > 1 && ctx.measureText(v.slice(0, n) + '…').width > maxW) n--; v = n > 1 ? v.slice(0, n) + '…' : ''; }
+  if (fitCache.size > 4000) fitCache.clear(); fitCache.set(key, v); return v;
+}
+let hitSigns = [];
+const FM = (wt, px) => `${wt} ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+const SIGN_COL = { paved: C.ink, uplink: C.order, dirt: C['ink-3'], port: C.port, injected: C.port, breach: C.breach };
+function frame(now) {
+  const dt = Math.min(.05, (now - (frame.t || now)) / 1000); frame.t = now;
+  stepRover(dt);
+  if (pan.size) { const v = 700 * dt / cam.z; if (pan.has('ArrowLeft')) cam.x -= v; if (pan.has('ArrowRight')) cam.x += v; if (pan.has('ArrowUp')) cam.y -= v; if (pan.has('ArrowDown')) cam.y += v; follow = false; }
+  if (follow) { const k = reduced ? 1 : Math.min(1, dt * 5); cam.x += (R.x - cam.x) * k; cam.y += (R.y - cam.y) * k; }
+  clampCam();
+  if (tipAt && tipAt !== camKey()) { $('#tip').hidden = true; tipAt = ''; }
+  const z = cam.z, pulse = reduced ? .7 : .5 + .5 * Math.sin(now / 260), T = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (vw / 2 - cam.x * z), dpr * (vh / 2 - cam.y * z)), SC = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  SC(); ctx.fillStyle = C.shroud; ctx.fillRect(0, 0, vw, vh);
+  T(); ctx.imageSmoothingEnabled = true; ctx.drawImage(wc, 0, 0, W, H);
+  const [vx0, vy0] = s2w(0, 0), [vx1, vy1] = s2w(vw, vh), inView = (x, y, m = 80) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
+  const nx = missionNext(), nextB = nx ? bldOf.get(nx.stop.id) : null;
+
+  // planned path
+  if (R.moving) { ctx.beginPath(); ctx.moveTo(R.x, R.y);
+    for (let i = R.pi + 1; i < R.path.length; i++) ctx.lineTo(R.path[i][0], R.path[i][1]);
+    for (const leg of R.legs.slice(1)) { const pl = leg.rev ? [...leg.road.poly].reverse() : leg.road.poly; for (const q of pl) ctx.lineTo(q[0], q[1]); }
+    ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgb(20 14 0 / .75)'; ctx.lineWidth = 6 / z; ctx.stroke();
+    ctx.strokeStyle = C.order; ctx.lineWidth = 3 / z; ctx.setLineDash([9 / z, 7 / z]); ctx.lineDashOffset = reduced ? 0 : -now / 40 / z; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; }
+  // hazard beacons
+  for (const b of bases.values()) for (const B of b.buildings) if (B.hazard && inView(B.cx, B.cy)) {
+    ctx.fillStyle = C.hazard; ctx.globalAlpha = .18 + .3 * pulse; ctx.beginPath(); ctx.arc(B.x + B.w - 5, B.y + 4, 9 + 5 * pulse, 0, 7); ctx.fill(); ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(B.x + B.w - 5, B.y + 4, 3.4, 0, 7); ctx.fill(); }
+  // selection brackets
+  const br = (x, y, w, h, col) => { const p = 5, l = Math.min(12, w / 3); x -= p; y -= p; w += 2 * p; h += 2 * p; ctx.strokeStyle = col; ctx.lineWidth = 2.2 / Math.max(.6, z); ctx.beginPath();
+    for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) { ctx.moveTo(cx + sx * l, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * l); } ctx.stroke(); };
+  if (sel) { if (sel.kind === 'base') { const b = bases.get(sel.id); br(b.x, b.y, b.w, b.h, C.order); } else { const B = bldOf.get(sel.id); if (B) br(B.x, B.y, B.w, B.d + (B.base.isUplink ? 0 : BF), C.order); } }
+  /* labels, in screen space so they stay sharp at any zoom */
+  SC(); ctx.textBaseline = 'alphabetic';
+  if (z >= .42) for (const t of terrs) { const [sx, sy] = w2s(t.x + 22, t.y + 34); if (sx > vw || sy > vh || sx < -400 || sy < -20 || !isRev(t.x + 40, t.y + 30)) continue;
+    ctx.font = FM(600, 12); ctx.fillStyle = hsl(TONE[t.tone % TONE.length], 46, .95, -4); ctx.fillText(z >= .7 ? t.tag : t.tag.split(' · ')[0], sx, sy); }
+  hitSigns = [];
+  for (const b of bases.values()) {
+    if (!inView(b.cx, b.cy, b.w / 2 + 120)) continue;
+    const seen = isRev(b.cx, b.cy);
+    if (seen && z >= .38) {         // banner
+      const maxW = Math.max(90, (b.isUplink ? 420 : b.w - 16) * z), f1 = FM(700, z < .6 ? 12 : 14), t1 = fit(b.node.title || short(b.id), f1, maxW - 10);
+      const t2 = z >= .6 && !b.isUplink ? fit(short(b.id), FM(500, 11.5), maxW - 10) : '';
+      ctx.font = f1; const w1 = ctx.measureText(t1).width; ctx.font = FM(500, 11.5); const w2 = t2 ? ctx.measureText(t2).width : 0;
+      let [sx, sy] = w2s(b.x + 8, b.y + 7); if (b.isUplink) sx = w2s(b.cx, 0)[0] - (w1 + 10) / 2;
+      if (t1) { ctx.fillStyle = 'rgb(16 18 20 / .86)'; ctx.fillRect(sx, sy, Math.max(w1, w2) + 10, t2 ? 29 : 17);
+        ctx.fillStyle = S.visited.includes(b.id) ? C.ink : C['ink-2']; ctx.font = f1; ctx.fillText(t1, sx + 5, sy + 13); if (t2) { ctx.fillStyle = C['ink-2']; ctx.font = FM(500, 11.5); ctx.fillText(t2, sx + 5, sy + 25); } }
+    }
+    if (seen && z >= .62) {         // building names
+      ctx.textAlign = 'center';
+      for (const B of b.buildings) { if (!isRev(B.cx, B.cy)) continue;
+        if (b.isUplink) { const [sx, sy] = w2s(B.cx, B.y + B.d + 8), [m, ...p] = B.node.name.split(' '); ctx.font = FM(700, 11.5); ctx.fillStyle = C['map-ink']; ctx.fillText(m, sx, sy + 9); ctx.font = FM(600, 12); ctx.fillText(fit(p.join(' '), FM(600, 12), 215 * z), sx, sy + 21); continue; }
+        const [sx, sy] = w2s(B.cx, B.y + B.d + BF), f = FM(600, z < .8 ? 10.5 : 11.5), t = fit(B.node.name, f, (B.slot + 6) * z); ctx.font = f; ctx.fillStyle = C['map-ink']; ctx.fillText(t, sx, sy + 10.5); }
+      ctx.textAlign = 'left';
+    }
+    if (z >= .55) for (const s of b.signs) {      // signposts
+      if (!isRev(s.g.fx, s.g.fy) || (z < .78 && s.i > 1)) continue;
+      const [gx, gy] = w2s(s.g.fx, s.g.fy), up = s.g.k === 'n', txt = s.more ? `+${s.more} more` : (s.side > 0 ? '→ ' : '← ') + short(s.r.other), f = FM(600, 11.5);
+      const t = fit(txt, f, 132), type = s.more ? null : s.r.road.type; ctx.font = f; const tw = ctx.measureText(t).width + 9, h = 13;
+      const x = s.side > 0 ? gx + 15 * z + 3 : gx - 15 * z - 3 - tw, y = up ? gy - 3 - (s.i + 1) * (h + 1) : gy + 4 + s.i * (h + 1);
+      ctx.fillStyle = type === 'breach' ? 'rgb(74 16 12 / .95)' : 'rgb(16 18 20 / .9)'; ctx.fillRect(x, y, tw, h);
+      ctx.fillStyle = s.more ? C['ink-3'] : SIGN_COL[type]; ctx.fillRect(s.side > 0 ? x : x + tw - 2, y, 2, h);
+      ctx.fillStyle = s.more ? C['ink-2'] : type === 'dirt' ? C['ink-2'] : type === 'breach' ? '#ffd0c9' : C.ink; ctx.fillText(t, x + (s.side > 0 ? 5.5 : 3.5), y + 10.2);
+      hitSigns.push({ x, y, w: tw, h, s, text: s.more ? `${s.more} more ${s.out ? 'roads lead on' : 'bases use this one'}; see the panel` : (s.side > 0 ? 'Leads to ' : 'Used by ') + s.r.other + ' · ' + ROAD_NAME[type].toLowerCase() });
+    }
+  }
+  // mission flags on buildings
+  if (S.active && z >= .45) { const q = stopsOf(S.active), done = S.missions[S.active] || 0, per = new Map();
+    q.stops.forEach((st, i) => { const B = bldOf.get(st.id); if (!per.has(B)) per.set(B, { first: null, all: true }); const e = per.get(B); if (i >= done) { e.all = false; if (e.first === null) e.first = i + 1; } });
+    for (const [B, e] of per) { if (!inView(B.cx, B.cy) || !isRev(B.cx, B.cy)) continue; const [sx, sy] = w2s(B.x + B.w, B.y), t = e.all ? '✓' : String(e.first);
+      ctx.strokeStyle = '#101214'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(sx, sy + 2); ctx.lineTo(sx, sy - 14); ctx.stroke();
+      ctx.font = `600 10px "JetBrains Mono", monospace`; const tw = Math.max(13, ctx.measureText(t).width + 7); ctx.fillStyle = e.all ? C.ok : C.order; ctx.fillRect(sx, sy - 15, tw, 12); ctx.fillStyle = '#14100a'; ctx.textAlign = 'center'; ctx.fillText(t, sx + tw / 2, sy - 5.5); ctx.textAlign = 'left'; } }
+
+  T();
+  // rover
+  ctx.save(); ctx.translate(R.x, R.y); ctx.rotate(R.ang);
+  const hl = ctx.createLinearGradient(10, 0, 70, 0); hl.addColorStop(0, 'rgb(255 236 180 / .32)'); hl.addColorStop(1, 'rgb(255 236 180 / 0)'); ctx.fillStyle = hl; ctx.beginPath(); ctx.moveTo(10, -4); ctx.lineTo(70, -22); ctx.lineTo(70, 22); ctx.lineTo(10, 4); ctx.fill();
+  ctx.fillStyle = 'rgb(0 0 0 / .4)'; ctx.fillRect(-11, -6, 26, 16);
+  ctx.fillStyle = '#16181a'; for (const [wx, wy] of [[-11, -10], [5, -10], [-11, 7], [5, 7]]) ctx.fillRect(wx, wy, 8, 3.4);
+  ctx.fillStyle = C.order; ctx.fillRect(-13, -7.5, 26, 15); ctx.fillStyle = '#fff1cf'; ctx.fillRect(-13, -7.5, 5, 15);
+  ctx.fillStyle = '#20262c'; ctx.fillRect(4, -5.5, 6, 11); ctx.fillStyle = '#fff3c4'; ctx.fillRect(12, -6.5, 1.6, 3); ctx.fillRect(12, 3.5, 1.6, 3);
+  ctx.strokeStyle = '#101214'; ctx.lineWidth = 1; ctx.strokeRect(-13, -7.5, 26, 15); ctx.restore();
+
+  // the shroud goes over everything in the world
+  ctx.drawImage(shc, 0, 0, W, H);
+  SC();
+  // above the shroud: next waypoint beacon and the rover ring
+  if (nextB) { const [sx, sy] = w2s(nextB.cx, nextB.cy), r = 12 + 6 * pulse; ctx.strokeStyle = C.order; ctx.lineWidth = 2; ctx.globalAlpha = .9; ctx.beginPath(); ctx.moveTo(sx, sy - r); ctx.lineTo(sx + r, sy); ctx.lineTo(sx, sy + r); ctx.lineTo(sx - r, sy); ctx.closePath(); ctx.stroke(); ctx.globalAlpha = 1;
+    if (sx < 0 || sy < 0 || sx > vw || sy > vh) { const ax = Math.max(18, Math.min(vw - 18, sx)), ay = Math.max(18, Math.min(vh - 46, sy)); ctx.fillStyle = C.order; ctx.beginPath(); ctx.arc(ax, ay, 6, 0, 7); ctx.fill(); } }
+  if (z < .6) { const [sx, sy] = w2s(R.x, R.y); ctx.strokeStyle = C.order; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(sx, sy, 13, 0, 7); ctx.stroke(); }
+
+  /* radar */
+  const rw = radar.width, rh = radar.height, k = rw / W; rx.setTransform(1, 0, 0, 1, 0, 0); rx.drawImage(rb, 0, 0, rw, rh); rx.drawImage(shc, 0, 0, rw, rh);
+  rx.strokeStyle = C.ink; rx.lineWidth = dpr; rx.strokeRect(vx0 * k, vy0 * k, (vx1 - vx0) * k, (vy1 - vy0) * k);
+  if (nextB) { rx.fillStyle = C.order; rx.save(); rx.translate(nextB.cx * k, nextB.cy * k); rx.rotate(Math.PI / 4); rx.fillRect(-3 * dpr, -3 * dpr, 6 * dpr, 6 * dpr); rx.restore(); }
+  rx.fillStyle = '#fff'; rx.beginPath(); rx.arc(R.x * k, R.y * k, (2.4 + pulse) * dpr, 0, 7); rx.fill(); rx.strokeStyle = C.order; rx.lineWidth = 1.5 * dpr; rx.beginPath(); rx.arc(R.x * k, R.y * k, 5 * dpr, 0, 7); rx.stroke();
+  requestAnimationFrame(frame);
+}
+
+/* ================= sidebar ================= */
+const PY_RE = /(#.*$)|("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|(@[\w.]+)|\b(def|class|return|if|else|elif|for|in|not|and|or|is|None|True|False|raise|try|except|as|from|import|with|while|async|await|lambda|pass|continue|break|yield|self)\b|\b(\d[\d_.]*)\b/gm;
+function highlight(code) { let out = '', last = 0; code.replace(PY_RE, (m, c, s, d, k, n, i) => { out += esc(code.slice(last, i)) + `<span class="tk-${c ? 'c' : s ? 's' : d ? 'd' : k ? 'k' : 'n'}">${esc(m)}</span>`; last = i + m.length; return m; }); return out + esc(code.slice(last)); }
+const codeBlock = (lines, first, hl) => `<div class="code" tabindex="0">${lines.map((l, i) => `<div class="cl${first + i === hl ? ' hl' : ''}"><i>${first + i}</i><code>${highlight(l) || ' '}</code></div>`).join('')}</div>`;
+function sourceOf(n) {
+  const text = D.sources[n.file]; if (!text || !n.line_start) return null;
+  const all = text.split('\n'); let a = n.line_start - 1; while (a > 0 && all[a - 1].trim().startsWith('@')) a--;
+  const lines = all.slice(a, n.line_end); let i = n.line_start - 1 - a, sig = '';
+  for (; i < lines.length; i++) { sig += ' ' + lines[i].trim(); if (lines[i].trimEnd().endsWith(':')) break; }
+  let doc = ''; const m = lines.slice(i + 1).join('\n').trimStart().match(/^(?:"""([\s\S]*?)"""|'''([\s\S]*?)''')/); if (m) doc = (m[1] || m[2]).replace(/\s+/g, ' ').trim();
+  return { first: a + 1, lines, sig: sig.trim().replace(/:$/, '').replace(/\(\s+/g, '(').replace(/,\s*\)/g, ')'), doc };
+}
+function renderRead() {
+  const pct = Math.round(100 * cells / (SCW * SCH));
+  $('#read').innerHTML = `<div>Map <b>${pct}%</b></div><div>Bases <b>${S.seen.length}</b><small>/${bases.size}</small></div><div>Missions <b>${S.learned.length}</b><small>/${D.routes.length}</small></div><div>Intel <b>${S.found.length}</b><small>/${CATALOG.length}</small></div>`;
+}
+function renderTabs() { for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === tab)); }
+function renderMission() {
+  const el = $('#mission'), nx = missionNext(); if (!S.active || !nx) { el.hidden = true; return; } el.hidden = false;
+  const here = baseOf(nx.stop.id) === R.at && !R.moving;
+  el.innerHTML = `<div class="top"><span class="k">Mission</span><span class="r">${esc(S.active)}</span><span class="n">${nx.i}/${nx.q.stops.length}</span></div>
+    <div class="next">Next: <b>${esc(local(nx.stop.id))}</b> in ${esc(short(baseOf(nx.stop.id)))}${here ? ', right here' : ''}</div>
+    <div class="acts"><button class="btn go" data-act="advance" type="button" ${R.moving ? 'disabled' : ''}>${here ? 'Read this stop' : 'Next waypoint'} <kbd>Space</kbd></button><button class="btn" data-act="abort" type="button">Stand down</button></div>`;
+}
+function roadRow(r, here) {
+  const o = bases.get(r.other), p = r.road.p, known = S.seen.includes(o.id);
+  const how = r.road.type === 'uplink' ? (r.out ? 'routes to' : 'routed from') : r.road.type === 'breach' ? (r.out ? 'imports, against the contract' : 'imported by, against the contract')
+    : r.road.type === 'port' ? (r.out ? `calls through ${[...p.ports].join(', ')}` : `called through ${[...p.ports].join(', ')}`) : r.road.type === 'injected' ? (r.out ? 'calls, no import' : 'called by, no import') : r.out ? 'imports' : 'imported by';
+  return `<button class="row" data-order="${esc(o.id)}" type="button" title="${esc(roadFact(r.road))}"><span class="sw ${r.road.type}"></span><span class="nm">${esc(short(o.id))}<small>${how}${known ? '' : ' · under shroud'}${here ? '' : ''}</small></span><span class="n">${p.test ? p.test + '×' : '–'}</span></button>`;
+}
+function baseView(b, isHere) {
+  let h = `<div class="eyebrow"><span>${isHere ? 'Rover location' : 'Base'}</span><span>${esc(b.isUplink ? 'entry' : b.outside ? 'outside the contract' : b.node.layer)}</span></div>
+    <h2>${esc(b.node.title || short(b.id))}</h2><div class="rid">${esc(b.id)}${b.node.file ? ' · ' + esc(b.node.file) : ''}</div>`;
+  if (b.node.summary) h += `<p class="sum">${esc(b.node.summary)}</p>`;
+  if (b.isUplink) h += `<p class="small muted">Select an uplink to see its route and start a mission.</p>`;
+  if (!isHere) h += `<div class="tags"><button class="btn go" data-order="${esc(b.id)}" type="button">Send rover here</button></div>`;
+  const out = b.roads.filter(r => r.out), inc = b.roads.filter(r => !r.out);
+  if (out.length) h += `<div class="sub">Roads on: what this base depends on</div><div class="rows">${out.map(r => roadRow(r, isHere)).join('')}</div>`;
+  if (inc.length) h += `<div class="sub">Roads back: who depends on this base</div><div class="rows">${inc.map(r => roadRow(r, isHere)).join('')}</div>`;
+  h += `<div class="sub">${b.isUplink ? 'Uplinks' : 'Buildings'}</div><div class="rows">${b.buildings.map(B => `<button class="row" data-sel="${esc(B.id)}" type="button"><span class="n">${B.node.kind === 'class' ? (B.node.is_protocol ? 'P' : 'C') : B.node.kind === 'route' ? '↧' : 'ƒ'}</span><span class="nm">${esc(B.node.name)}${B.dead.length ? `<small>${B.node.kind === 'class' ? plural(B.dead.length, 'method') + ' never ran' : 'never ran in tests'}</small>` : ''}</span><span class="n">${B.node.kind === 'class' && B.methods.length ? plural(B.methods.length, 'method') : ''}</span></button>`).join('')}</div>`;
+  return h;
+}
+function routeView(n) {
+  const route = n.name, e = routeHandler.get(route), q = stopsOf(route), live = e?.live[route], done = S.learned.includes(route), prog = S.missions[route] || 0;
+  let h = `<div class="eyebrow"><span>Uplink</span><span>HTTP route</span></div><h2 class="m">${esc(route)}</h2>
+    <p class="sum">Requests for this route enter here. FastAPI hands them to <b class="mono" style="font-size:12px">${esc(e ? short(e.dst) : '?')}</b>.</p>
+    <div class="nums"><div><span>Test reqs</span><b>${e?.synthetic[route]?.count ?? 0}</b></div><div><span>Live reqs</span><b class="${live ? '' : 'no'}">${live ? live.count : '–'}</b></div><div><span>Live p95</span><b class="${live ? '' : 'no'}">${live?.p95_ms != null ? live.p95_ms.toFixed(0) + ' ms' : '–'}</b></div><div><span>Stops</span><b>${q.stops.length}</b></div></div>
+    <p class="small muted">A mission follows this request: ${q.stops.length} function stops in call order across ${plural(q.bases, 'base')}${q.hidden ? `, plus ${q.hidden} framework steps left out` : ''}.</p>
+    <div class="tags"><button class="btn go" data-start="${esc(route)}" type="button">${S.active === route ? 'Mission in progress' : done ? 'Run the mission again' : prog ? 'Resume mission' : 'Start mission'}</button></div>`;
+  return h;
+}
+function callSite(st) {
+  if (st.kind === 'route') return `<div class="via">Stop ${sel.n}. FastAPI matched <b>${esc(short(st.caller))}</b> and called this handler.</div>`;
+  const c = byId.get(st.caller), text = c && D.sources[c.file], port = st.via_port ? ` through port <b>${esc(short(st.via_port).split('.').slice(-2).join('.'))}</b>` : '';
+  let h = `<div class="via">Stop ${sel.n}. Called from <b>${esc(local(st.caller))}</b> in ${esc(short(baseOf(st.caller)))}${port}${st.line ? `, line ${st.line}` : ''}${st.status === 'runtime_only' ? '. Static analysis has no edge for this call' : ''}.</div>`;
+  if (text && st.line) { const all = text.split('\n'), a = Math.max(c.line_start || 1, st.line - 2), b = Math.min(c.line_end || all.length, st.line + 2); h += codeBlock(all.slice(a - 1, b), a, st.line); }
+  return h;
+}
+function nodeView() {
+  const id = sel.id, n = byId.get(id); if (n.kind === 'route') return routeView(n);
+  const f = flagsOf(id), src = sourceOf(n), t = n.stats.synthetic?.['*'], live = n.stats.live?.['*'], B = bldOf.get(id), isM = byId.get(n.parent)?.kind === 'class';
+  const tags = [`<span class="tag">${f.protocol ? (n.kind === 'class' ? 'protocol' : 'port method') : n.kind === 'class' ? 'class' : isM ? 'method' : 'function'}</span>`];
+  if (f.derelict) tags.push('<span class="tag bad">never ran</span>'); if (f.idle) tags.push('<span class="tag">idle entry point</span>');
+  if (f.hazard) tags.push('<span class="tag haz">hazard</span>'); if (f.wrapper) tags.push('<span class="tag">wrapper</span>');
+  if (unmappedBySrc.has(id)) tags.push('<span class="tag un">calls only traces saw</span>');
+  let h = `<div class="eyebrow"><span>${n.kind === 'class' ? 'Building' : isM ? 'Method' : 'Building'}</span><button data-sel-base="${esc(B.base.id)}" type="button">${esc(short(B.base.id))} ›</button></div>
+    <h2 class="m">${esc(local(id))}</h2><div class="rid">${esc(id)}</div><div class="tags">${tags.join('')}</div>`;
+  if (sel.via) h += callSite(sel.via);
+  if (src) h += `<div class="sig">${esc(src.sig)}</div>`;
+  if (src?.doc) h += `<p class="sum small">${esc(src.doc)}</p>`;
+  if (n.kind === 'function' && !f.protocol) h += `<div class="nums"><div><span>Test calls</span><b class="${t ? '' : 'bad'}">${t ? t.calls : 0}</b></div><div><span>Live calls</span><b class="${live ? '' : 'no'}">${live ? live.calls : '–'}</b></div><div><span>Errors</span><b class="${live ? (live.errors / live.calls >= .25 ? 'bad' : '') : 'no'}">${live ? (100 * live.errors / live.calls).toFixed(live.errors ? 1 : 0) + '%' : t?.errors ? t.errors + ' raised' : '–'}</b></div><div><span>Live p95</span><b class="${live?.p95_ms != null ? '' : 'no'}">${live?.p95_ms != null ? live.p95_ms.toFixed(0) + ' ms' : '–'}</b></div></div>`;
+  else if (f.protocol) h += `<p class="sum small">${n.kind === 'class' ? 'A port: adapters implement it, services call it. At run time the adapter runs.' : 'A signature only. At run time the adapter that implements it runs.'}</p>`;
+  const link = (other, e, extra) => { const OB = bldOf.get(other), ok = OB && isRev(OB.cx, OB.cy), cnt = e.synthetic?.['*']?.count, st = e.status === 'static_only' ? ' · never ran' : e.status === 'runtime_only' ? ' · traces only' : '';
+    return `<button class="row" data-sel="${esc(other)}" type="button" ${ok ? '' : 'disabled'}><span class="n">›</span><span class="nm">${esc(local(other))}<small>${esc(short(baseOf(other)))}${ok ? '' : ' · under shroud'}${st}${extra || ''}</small></span><span class="n">${cnt ? cnt + '×' : ''}</span></button>`; };
+  const direct = e => e.kind === 'call' && (e.static || e.synthetic['*']);
+  const meth = (kids.get(id) || []).filter(isCode).sort(byLine);
+  if (meth.length) h += `<div class="sub">${n.kind === 'class' ? 'Methods' : 'Nested functions'}</div><div class="rows">${meth.map(m => `<button class="row" data-sel="${esc(m.id)}" type="button"><span class="n">ƒ</span><span class="nm">${esc(m.name)}${neverRan.has(m.id) ? '<small>never ran in tests</small>' : ''}</span><span class="n">${m.stats.synthetic ? m.stats.synthetic['*'].calls + '×' : ''}</span></button>`).join('')}</div>`;
+  const impl = D.edges.filter(e => e.kind === 'implements' && (e.src === id || e.dst === id));
+  const out = D.edges.filter(e => e.src === id && direct(e) && bldOf.has(e.dst)), inc = D.edges.filter(e => e.dst === id && direct(e) && bldOf.has(e.src));
+  const viaRoute = D.edges.filter(e => e.dst === id && e.kind === 'route'), fw = D.edges.filter(e => e.dst === id && e.kind === 'framework');
+  if (impl.length) h += `<div class="sub">${impl[0].src === id ? 'Implements port' : 'Implemented by'}</div><div class="rows">${impl.map(e => link(e.src === id ? e.dst : e.src, {})).join('')}</div>`;
+  if (out.length) h += `<div class="sub">Calls</div><div class="rows">${out.map(e => link(e.dst, e, e.via_port ? ' · via port' : '')).join('')}</div>`;
+  if (inc.length || viaRoute.length || fw.length) { h += `<div class="sub">Called by</div><div class="rows">${inc.map(e => link(e.src, e)).join('')}`;
+    for (const e of viaRoute) h += `<button class="row" data-sel="${esc(e.src)}" type="button"><span class="n">↧</span><span class="nm">${esc(e.src.slice(6))}<small>uplink</small></span><span class="n">${e.synthetic['*']?.count || 0}×</span></button>`;
+    if (fw.length) h += `<div class="row"><span class="n">·</span><span class="nm">the framework<small>on ${plural(fw.length, 'route')}, not through a call in this package</small></span><span class="n"></span></div>`;
+    h += '</div>'; }
+  if (src) h += `<div class="sub">Source · ${esc(n.file)}</div>${codeBlock(src.lines, src.first, 0)}`;
+  if (B.base.id !== R.at) h += `<div class="tags"><button class="btn" data-order="${esc(B.base.id)}" type="button">Send rover to ${esc(short(B.base.id))}</button></div>`;
+  return h;
+}
+function missionsView() {
+  let h = '';
+  if (S.active) { const q = stopsOf(S.active), done = S.missions[S.active] || 0;
+    h += `<div class="eyebrow"><span>Active mission</span><span>${done}/${q.stops.length}</span></div><h2 class="m">${esc(S.active)}</h2><div class="meter"><i style="width:${100 * done / q.stops.length}%"></i></div>
+      <div class="stops">${q.stops.map((st, i) => `<button class="stop ${i < done ? 'done' : i === done ? 'next' : ''}" ${i < done ? `data-sel="${esc(st.id)}"` : 'disabled'} type="button" style="padding-left:${Math.min(st.depth, 6) * 7}px"><span class="i">${i < done ? '✓' : i + 1}</span><span class="nm">${esc(local(st.id))}<small>${esc(short(baseOf(st.id)))}${st.via_port ? ' · via port' : ''}</small></span></button>`).join('')}</div>
+      <div class="sub">All routes</div>`; }
+  else h += `<p class="sum small">A mission is one HTTP route. The rover visits every function its test requests ran, in call order, driving only along dependencies. Start short, then take the long one.</p>`;
+  h += `<div class="mlist">${D.routes.map(route => { const q = stopsOf(route), n = q.stops.length, [m, ...p] = route.split(' '), done = S.learned.includes(route), prog = S.missions[route] || 0;
+    const hint = n === shortest ? 'short, a good first mission' : n === longest ? 'the long one' : '';
+    return `<button class="mrow ${done ? 'done' : ''} ${S.active === route ? 'act' : ''}" data-start="${esc(route)}" type="button"><span class="mt">${esc(m)}</span><span class="p">${esc(p.join(' '))}<small>${plural(n, 'stop')}, ${plural(q.bases, 'base')}${hint ? ' · ' + hint : ''}</small></span><span class="st">${done ? 'learned' : S.active === route ? `${prog}/${n}` : prog ? `${prog}/${n}` : ''}</span></button>`; }).join('')}</div>`;
+  return h;
+}
+function intelView() {
+  const kinds = ['violation', 'unmapped', 'derelict', 'idle', 'hazard'];
+  let h = `<p class="sum small">Findings the rover has seen so far: <b>${S.found.length}</b> of ${CATALOG.length}. Each one is a fact from the graph.</p>`;
+  for (const c of CATALOG.filter(c => S.found.includes(c.key))) h += `<button class="intel" data-intel="${esc(c.key)}" type="button"><span class="k ${c.kind}">${esc(c.title)}</span><p>${esc(c.text)}</p></button>`;
+  for (const k of kinds) { const left = CATALOG.filter(c => c.kind === k && !S.found.includes(c.key)).length; if (left) h += `<div class="intel unk"><span class="k ${k}">${left} unconfirmed</span><p>${KIND_HINT[k]}</p></div>`; }
+  return h;
+}
+function renderPanel() {
+  const el = $('#panel'), top = el.scrollTop, key = tab + '|' + (sel ? sel.id : R.at);
+  el.innerHTML = tab === 'mis' ? missionsView() : tab === 'int' ? intelView() : sel ? (sel.kind === 'base' ? baseView(bases.get(sel.id), sel.id === R.at && !R.moving) : nodeView()) : baseView(bases.get(R.at), true);
+  el.scrollTop = renderPanel.key === key ? top : 0; renderPanel.key = key;
+}
+function renderAll() { renderRead(); renderTabs(); renderMission(); renderPanel(); $('#b-fast').classList.toggle('on', !!S.fast); $('#b-fast').setAttribute('aria-pressed', String(!!S.fast)); }
+function select(s, centre) {
+  sel = s; tab = 'sel'; $('#side').classList.add('open');
+  if (centre && s) { const t = s.kind === 'base' ? bases.get(s.id) : bldOf.get(s.id); if (t && isRev(t.cx, t.cy)) { follow = false; cam.x = t.cx; cam.y = t.cy; } }
+  renderAll();
+}
+
+/* legend and new run */
+function openSheet(kind) {
+  sheet = kind; const el = $('#sheet'); el.hidden = false;
+  const head = t => `<header><h2>${t}</h2><button class="btn" data-close type="button">Close <kbd>Esc</kbd></button></header>`;
+  if (kind === 'new') el.innerHTML = `<div class="box" role="dialog" aria-label="New run">${head('New run')}<p>This puts the shroud back over the whole map and clears missions and intel. The data does not change.</p><div class="confirm"><button class="btn warn" data-newrun type="button">Start over</button><button class="btn" data-close type="button">Keep this run</button></div></div>`;
+  else el.innerHTML = `<div class="box" role="dialog" aria-label="How to read the map">${head('How to read the map')}
+    <p class="sum">Everything on the map is a fact from the code graph of <span class="mono">${esc(D.meta.package)}</span>: ${mods.length} modules, ${roads.length} module-level dependencies, ${testRequests} test requests over ${D.routes.length} routes, plus live traffic.</p>
+    <dl class="leg">
+      <dt>Territory</dt><dd>A layer of the import contract. Requests enter in the north and flow south; a layer may import only the layers south of it. The entry strip holds the uplinks, the composition root and code outside the contract.</dd>
+      <dt>Base</dt><dd>A module: a fenced pad with its name on a banner.</dd>
+      <dt>Building</dt><dd>A top-level function (pitched roof) or class (flat roof, one roof unit per method). Lit windows mean it ran in tests.</dd>
+      <dt>Blueprint outline</dt><dd>A Protocol: a port that adapters implement and services call. Nothing runs there.</dd>
+      <dt>Dark building or roof unit</dt><dd>Code no test request ran. Intel says whether nothing calls it or it is a start-up entry point the tests do not use.</dd>
+      <dt>Uplink</dt><dd>One HTTP route. Requests enter there.</dd>
+      <dt><i></i>Paved road</dt><dd>An import that test requests exercised. Wider means more calls. Chevrons point from the importer to what it imports.</dd>
+      <dt><i style="background:${C.dirt}"></i>Dirt track</dt><dd>An import no test call crossed, usually for types or constants.</dd>
+      <dt><i style="background:${C.port}"></i>Conduit</dt><dd>A call at run time with no import behind it: a service calling an adapter through a Protocol port, or a handler calling a service it was handed. This is dependency inversion; the sign names the port.</dd>
+      <dt><i style="background:repeating-linear-gradient(90deg, ${C.breach} 0 5px, #3a0e0a 5px 9px)"></i>Red striped road</dt><dd>An import the contract forbids. It exists, so the rover can drive it.</dd>
+      <dt><i style="background:${C.unmapped}"></i>Dashed link inside a base</dt><dd>A call the traces saw but static analysis did not (dynamic dispatch).</dd>
+      <dt><i style="background:${C.hazard}"></i>Beacon</dt><dd>A function that failed at least a quarter of its live calls.</dd>
+      <dt>Signpost</dt><dd>At each gate: arrows right name what this base depends on, arrows left name who depends on it. Click one to send the rover.</dd>
+      <dt>Shroud</dt><dd>What you have not surveyed. The rover lifts it as it drives, and it stays lifted.</dd>
+      <dt>Allowed paths</dt><dd>The rover moves from base to base only along a dependency, in either direction. Shared highways are just where several dependencies run side by side.</dd>
+      <dt>Mission</dt><dd>One route, followed stop by stop in call order. The export orders calls by call-site line because the traces store counts, not order.</dd>
+    </dl>
+    <div class="sub">Controls</div><p class="sum small">Click a base or a signpost to send the rover. Click a building to read it. Drag to pan, wheel or pinch to zoom, click the radar to jump. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive along the road that best matches the direction, arrow keys pan, <kbd>Space</kbd> next waypoint or recentre, <kbd>Shift</kbd> or <kbd>F</kbd> fast, <kbd>M</kbd> missions, <kbd>I</kbd> intel, <kbd>Esc</kbd> deselect.</p></div>`;
+  el.querySelector('[data-close]').focus();
+}
+function closeSheet() { if (!sheet) return; sheet = null; $('#sheet').hidden = true; if (started) stage.focus({ preventScroll: true }); }
+function newRun() { S = fresh(); sel = null; tab = 'sel'; boot(false); save(); closeSheet(); }
+
+/* ================= input ================= */
+const pan = new Set();
+function zoomAt(f, sx = vw / 2, sy = vh / 2) { const [wx, wy] = s2w(sx, sy); cam.z = Math.max(ZMIN, Math.min(ZMAX, cam.z * f)); cam.x = wx - (sx - vw / 2) / cam.z; cam.y = wy - (sy - vh / 2) / cam.z; }
+function pick(sx, sy) {
+  for (const hsn of hitSigns) if (sx >= hsn.x && sx <= hsn.x + hsn.w && sy >= hsn.y && sy <= hsn.y + hsn.h) return { sign: hsn };
+  const [wx, wy] = s2w(sx, sy); if (!isRev(wx, wy)) return null;
+  for (const b of bases.values()) {
+    if (wx < b.x - 4 || wx > b.x + b.w + 4 || wy < b.y - 4 || wy > b.y + b.h + 4) continue;
+    for (const B of b.buildings) if (wx >= B.x - 4 && wx <= B.x + B.w + 4 && wy >= B.y - 4 && wy <= B.y + B.d + BF + (b.isUplink ? 30 : 13)) return { building: B };
+    return { base: b };
+  }
+  return null;
+}
+const ptrs = new Map(); let dragged = false, pinch = 0, lastTap = 0;
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('.mission, .zoom, .start')) return;
+  const rc = stage.getBoundingClientRect(), px = e.clientX - rc.left, py = e.clientY - rc.top;
+  stage.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: px, y: py, sx: px, sy: py }); dragged = false;
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+});
+stage.addEventListener('pointermove', e => {
+  const rect = stage.getBoundingClientRect(), x = e.clientX - rect.left, y = e.clientY - rect.top, p = ptrs.get(e.pointerId);
+  if (!p) { if (e.pointerType === 'mouse' && started) hover(x, y); return; }
+  if (ptrs.size === 2) { p.x = x; p.y = y; const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch = d; dragged = true; return; }
+  if (!dragged && Math.hypot(x - p.sx, y - p.sy) > 5) { dragged = true; stage.classList.add('drag'); $('#tip').hidden = true; }
+  if (dragged) { cam.x -= (x - p.x) / cam.z; cam.y -= (y - p.y) / cam.z; follow = false; }
+  p.x = x; p.y = y;
+});
+const endPtr = e => {
+  const p = ptrs.get(e.pointerId); if (!p) return; ptrs.delete(e.pointerId); stage.classList.remove('drag'); pinch = 0;
+  if (dragged || !started || e.type === 'pointercancel') return;
+  const hit = pick(p.x, p.y), dbl = performance.now() - lastTap < 320; lastTap = performance.now();
+  if (!hit) { if (sel) { sel = null; renderAll(); } return; }
+  if (hit.sign) { const s = hit.sign.s; if (s.more) select({ kind: 'base', id: s.base.id }); else order(s.r.other); return; }
+  if (hit.building) { select({ kind: 'node', id: hit.building.id }); if (dbl || e.button === 2) order(hit.building.base.id); return; }
+  select({ kind: 'base', id: hit.base.id }); order(hit.base.id);
+};
+stage.addEventListener('pointerup', endPtr); stage.addEventListener('pointercancel', endPtr);
+stage.addEventListener('contextmenu', e => e.preventDefault());
+stage.addEventListener('pointerleave', () => { $('#tip').hidden = true; stage.classList.remove('point'); });
+let tipAt = ''; const camKey = () => `${Math.round(cam.x)},${Math.round(cam.y)},${cam.z.toFixed(3)}`;
+function hover(x, y) {
+  const hit = pick(x, y), tip = $('#tip'); stage.classList.toggle('point', !!hit);
+  const text = !hit ? '' : hit.sign ? hit.sign.text : hit.building ? (hit.building.base.isUplink ? hit.building.node.name : short(hit.building.id)) : short(hit.base.id) + (hit.base.id === R.at ? '' : ' · click to send the rover');
+  if (!text) { tip.hidden = true; return; } tip.hidden = false; tipAt = camKey(); tip.textContent = text; tip.style.left = Math.min(vw - tip.offsetWidth - 6, x + 14) + 'px'; tip.style.top = Math.max(4, y - 28) + 'px';
+}
+stage.addEventListener('wheel', e => { e.preventDefault(); const r = stage.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * .0016), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+const radarJump = e => { const r = radar.getBoundingClientRect(); cam.x = (e.clientX - r.left) / r.width * W; cam.y = (e.clientY - r.top) / r.height * H; follow = false; };
+radar.addEventListener('pointerdown', e => { radar.setPointerCapture(e.pointerId); radarJump(e); });
+radar.addEventListener('pointermove', e => { if (e.buttons) radarJump(e); });
+
+stage.addEventListener('keydown', e => {
+  if (!started || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; let used = true;
+  if (k === 'Shift') R.shift = true;
+  else if (k === 'w') drive(0, -1); else if (k === 's') drive(0, 1); else if (k === 'a') drive(-1, 0); else if (k === 'd') drive(1, 0);
+  else if (k.startsWith('Arrow')) pan.add(k);
+  else if (k === ' ') advance();
+  else if (k === 'm') { tab = 'mis'; $('#side').classList.add('open'); renderAll(); } else if (k === 'i') { tab = 'int'; $('#side').classList.add('open'); renderAll(); }
+  else if (k === 'f') { S.fast = !S.fast; renderAll(); } else if (k === 'h') openSheet('legend');
+  else if (k === '+' || k === '=') zoomAt(1.2); else if (k === '-') zoomAt(1 / 1.2);
+  else if (k === 'Escape') { if (sel) { sel = null; renderAll(); } }
+  else used = false;
+  if (used && k !== 'Shift') e.preventDefault();
+});
+stage.addEventListener('keyup', e => { if (e.key === 'Shift') R.shift = false; pan.delete(e.key); });
+stage.addEventListener('blur', () => { pan.clear(); R.shift = false; if (started) $('#fhint').hidden = false; });
+stage.addEventListener('focus', () => { $('#fhint').hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) closeSheet(); });
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) { if (e.target === $('#sheet')) closeSheet(); return; }
+  const d = t.dataset;
+  if (t.id === 'b-start') { started = true; $('#start').hidden = true; stage.focus({ preventScroll: true }); return; }
+  if (t.id === 'b-legend') return openSheet('legend');
+  if (t.id === 'b-new') return openSheet('new');
+  if (t.id === 'b-fast') { S.fast = !S.fast; renderAll(); return; }
+  if (t.id === 'z-in') return zoomAt(1.25); if (t.id === 'z-out') return zoomAt(.8);
+  if (t.id === 'z-rover') { follow = true; cam.x = R.x; cam.y = R.y; return; }
+  if (t.id === 'handle') { $('#side').classList.toggle('open'); return; }
+  if (d.close !== undefined) return closeSheet();
+  if (d.newrun !== undefined) return newRun();
+  if (d.tab) { const same = tab === d.tab; tab = d.tab; const side = $('#side'); if (same && innerWidth <= 760) side.classList.toggle('open'); else side.classList.add('open'); renderAll(); return; }
+  if (d.act === 'advance') { advance(); if (started) stage.focus({ preventScroll: true }); return; }
+  if (d.act === 'abort') { say(`Stood down from <b>${esc(S.active)}</b>. Progress is kept.`); S.active = null; save(); renderAll(); return; }
+  if (d.start) { if (S.active !== d.start) startMission(d.start); else { tab = 'mis'; renderAll(); } if (started) stage.focus({ preventScroll: true }); return; }
+  if (d.order) { if (d.order !== R.at) { order(d.order); if (innerWidth <= 760) $('#side').classList.remove('open'); } else { follow = true; } return; }
+  if (d.selBase) return select({ kind: 'base', id: d.selBase }, true);
+  if (d.sel) return select({ kind: 'node', id: d.sel }, true);
+  if (d.intel) { const c = CATALOG.find(c => c.key === d.intel); follow = false; cam.x = c.pt[0]; cam.y = c.pt[1]; if (c.node) { sel = { kind: 'node', id: c.node }; } else sel = { kind: 'base', id: c.base }; if (innerWidth <= 760) $('#side').classList.remove('open'); renderAll(); return; }
+});
+
+/* ================= boot ================= */
+function boot(restored) {
+  resetShroud();
+  const b = bases.get(S.at) || UP; R.at = b.id; R.x = b.cx; R.y = b.cy; R.legs = []; R.moving = false; R.pending = null; R.ang = Math.PI / 2;
+  revealBase(b); scan(); follow = true; cam.x = R.x; cam.y = R.y + (b.isUplink ? 110 : 0);
+  say(restored ? `Run restored. Rover is at <b>${esc(short(b.id))}</b>; ${S.seen.length} of ${bases.size} bases surveyed.`
+    : `Rover deployed at the uplinks. ${D.routes.length} routes enter here; everything south is under shroud. Select an uplink to take a mission, or drive south with <b>S</b>.`);
+  renderAll();
+}
+const saved = load(); S = saved || fresh();
+if (innerWidth <= 760) cam.z = .5;
+resize(); paintWorld(); boot(!!saved);
+if (document.fonts?.ready) document.fonts.ready.then(() => { fitCache.clear(); paintWorld(); });
+new ResizeObserver(resize).observe(stage);
+requestAnimationFrame(frame);
+
+window.__recon = { S: () => S, R, cam, bases, roads, CATALOG, terrs,
+  goto(id) { const b = bases.get(id); if (!b) return false; R.legs = []; R.moving = false; R.pending = null; R.x = b.cx; R.y = b.cy; arrive(id, true); follow = true; return true; },
+  revealAll() { for (let y = 0; y <= H; y += 150) for (let x = 0; x <= W; x += 150) reveal(x, y, 220); for (const b of bases.values()) if (!S.visited.includes(b.id)) S.visited.push(b.id); scan(); renderAll(); },
+  start() { $('#b-start').click(); }, order, advance, startMission, select: (id) => select({ kind: bases.has(id) ? 'base' : 'node', id }, true), zoom: z => { cam.z = z; }, look: (x, y) => { follow = false; cam.x = x; cam.y = y; } };
+})();
+</script>
+</body>
+</html>
