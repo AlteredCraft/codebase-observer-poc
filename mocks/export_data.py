@@ -10,6 +10,7 @@ and the findings list. Nothing here feeds back into `observer`.
 """
 
 import json
+import sqlite3
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -126,14 +127,9 @@ def findings(data: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     }
 
 
-def main() -> None:
-    db_path = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "graph.db"
-    conn = db.connect(db_path)
-    try:
-        data = graph.export_graph(conn)
-    finally:
-        conn.close()
-
+def bundle(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Everything a mock page reads as `window.OBSERVER_DATA`."""
+    data = graph.export_graph(conn)
     handwritten = json.loads((HERE / "labels.json").read_text())
     sources: dict[str, str] = {}
     labelled_by_hand = 0
@@ -149,11 +145,12 @@ def main() -> None:
             labelled_by_hand += 1
         nodes.append(slim)
 
-    bundle = {
+    return {
         "meta": {
             "package": "relay",
             "commit": next((p["commit_sha"] for p in data["producers"]), None),
             "labels": "hand-written for the mocks" if labelled_by_hand else "observer label",
+            "hand_written_labels": labelled_by_hand,
             "note": "Snapshot of graph.db written by mocks/export_data.py.",
         },
         "nodes": nodes,
@@ -165,11 +162,24 @@ def main() -> None:
         "findings": findings(data),
         "sources": sources,
     }
+
+
+def as_script(data: dict[str, Any]) -> str:
+    return "window.OBSERVER_DATA = " + json.dumps(data, separators=(",", ":")) + ";\n"
+
+
+def main() -> None:
+    db_path = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "graph.db"
+    conn = db.connect(db_path)
+    try:
+        data = bundle(conn)
+    finally:
+        conn.close()
     out = HERE / "data.js"
-    out.write_text("window.OBSERVER_DATA = " + json.dumps(bundle, separators=(",", ":")) + ";\n")
-    print(f"{out.relative_to(REPO)}: {out.stat().st_size // 1024} KB, {len(nodes)} nodes, "
-          f"{len(bundle['edges'])} edges, {len(sources)} files, {labelled_by_hand} hand-written labels")
-    for kind, items in bundle["findings"].items():
+    out.write_text(as_script(data))
+    print(f"{out.relative_to(REPO)}: {out.stat().st_size // 1024} KB, {len(data['nodes'])} nodes, "
+          f"{len(data['edges'])} edges, {len(data['sources'])} files, labels: {data['meta']['labels']}")
+    for kind, items in data["findings"].items():
         print(f"  {kind}: {len(items)}")
 
 

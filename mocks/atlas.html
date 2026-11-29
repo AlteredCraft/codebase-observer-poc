@@ -130,6 +130,17 @@ details.fgroup[open] > summary::after { content: "\2212"; }
 .readbar { height: 4px; border-radius: 2px; background: var(--line-soft); margin: 5px 0 4px; overflow: hidden; }
 .readbar i { display: block; height: 100%; background: var(--ink-2); }
 .linkish { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+#rail-body { display: contents; }
+#ask textarea { display: block; width: 100%; min-height: 52px; resize: vertical; font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; }
+#ask textarea:focus-visible { border-color: var(--accent); outline-offset: 0; }
+#ask textarea:disabled { opacity: .55; }
+.ask-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 11.5px; }
+.g-note { margin: 8px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+.g-note.busy, .g-note.count { color: var(--muted); } .g-note.err { color: var(--viol); }
+.g-note.busy::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--accent); animation: g-pulse 1s ease-in-out infinite alternate; }
+@keyframes g-pulse { from { opacity: .25; } to { opacity: 1; } }
+.g-meta { display: flex; justify-content: space-between; gap: 8px; padding: 2px 2px 0; color: var(--muted); font-size: 11px; }
+.g-meta .q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- map ---------- */
 #map { position: relative; overflow: hidden; background-color: var(--map); background-image: radial-gradient(var(--dot) 1px, transparent 1.2px); background-size: 20px 20px; touch-action: none; cursor: grab; min-height: 0; }
@@ -410,7 +421,18 @@ details.leaf .lw { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
     <button id="btn-search" aria-label="Search"><span class="lbl">Search</span><kbd>/</kbd></button>
   </header>
   <div id="main">
-    <nav id="rail" aria-label="Contents"></nav>
+    <nav id="rail" aria-label="Contents">
+      <section id="guide" class="rail-sec">
+        <h2 class="eyebrow">Ask for a tour <small>written by an agent</small></h2>
+        <form id="ask">
+          <textarea id="ask-in" rows="2" placeholder="Walk me through POST /ingest/{source_id}" aria-label="Question for the tour agent"></textarea>
+          <div class="ask-row"><button class="btn primary" type="submit">Ask</button><span id="ask-hint"></span></div>
+        </form>
+        <div id="guide-status" aria-live="polite"></div>
+        <div id="guide-tours"></div>
+      </section>
+      <div id="rail-body"></div>
+    </nav>
     <section id="center">
       <div id="mapbar">
         <ul id="legend" aria-label="Legend"></ul>
@@ -439,6 +461,7 @@ details.leaf .lw { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
   </div>
 </div>
 <script src="data.js"></script>
+<script src="tour_runs.js"></script>
 <script>
 (() => {
 'use strict';
@@ -1004,9 +1027,9 @@ function renderRail() {
   const f = D.findings, sel = S.sel;
   const isSelEdge = (a, b) => sel?.type === 'edge' && sel.src === a && sel.dst === b;
   const neverTag = x => x.layer === 'relay.bootstrap' ? 'startup code the tests do not start' : x.no_static_caller ? 'nothing calls it' : 'only called by code that never runs';
-  $('#rail').innerHTML = `
+  $('#rail-body').innerHTML = `
   <section class="rail-sec"><h2 class="eyebrow">Start here</h2>
-    ${TOURS.map((t, i) => `<button class="tour-btn ${S.tour === i ? 'on' : ''}" data-tour="${i}"><b>${esc(t.title)}</b><span>${t.steps.length} steps &middot; ${esc(t.blurb)}</span></button>`).join('')}
+    ${TOURS.map((t, i) => t.run ? '' : `<button class="tour-btn ${S.tour === i ? 'on' : ''}" data-tour="${i}"><b>${esc(t.title)}</b><span>${t.steps.length} steps &middot; ${esc(t.blurb)}</span></button>`).join('')}
   </section>
   <section class="rail-sec"><h2 class="eyebrow">Requests <small>follow one through the layers</small></h2>
     ${ROUTES.map(r => `<button class="req ${S.route === r.route ? 'on' : ''}" data-route="${esc(r.route)}"><span class="l1"><span class="m m-${r.method.toLowerCase()}">${r.method}</span><span class="rp">${esc(r.path)}</span></span><span class="l2 num">${fmt(r.tests)} in tests${r.live ? ' &middot; live p95 ' + ms(r.live.p95_ms) : ''}</span></button>`).join('')}
@@ -1278,6 +1301,7 @@ function renderLegend() {
 }
 $('.lens').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setLens(b.dataset.lens); });
 $('#snap-sha').textContent = (D.meta.commit || '').slice(0, 7);
+if (D.meta.hand_written_labels != null) $('#mocknote').textContent = `Mock. Real data from relay @${(D.meta.commit || '').slice(0, 7)}. ` + (D.meta.hand_written_labels ? `${D.meta.hand_written_labels} of ${D.nodes.filter(n => n.title).length} summaries are hand-written stand-ins for LLM labels.` : 'Summaries are LLM labels.');
 const PROD = { static: ['Static pass', 'Imports, symbols, calls and layer contracts read from the source.'], synthetic: ['Test traces', 'Calls recorded while the test suite ran.'], live: ['Live traffic', 'Spans posted by a running relay.'] };
 $('#snap-pop').innerHTML = `<h4 class="eyebrow">Three data layers, one commit</h4><dl>${D.producers.map(p => `<div><dt>${PROD[p.source][0]}</dt><dd>${PROD[p.source][1]}<br><span class="mono">${esc(p.info)}</span> &middot; ${esc(p.produced_at.replace('T', ' ').slice(0, 16))} UTC</dd></div>`).join('')}</dl>`;
 const snapToggle = on => { $('#snap-pop').hidden = !on; $('#snap').setAttribute('aria-expanded', on); };
@@ -1370,9 +1394,9 @@ function endTour() { S.tour = null; $('#coach').hidden = true; update(); }
 function renderTour() {
   const c = $('#coach'), t = TOURS[S.tour];
   if (!t) { c.hidden = true; return; }
-  const st = t.steps[S.tourStep], last = S.tourStep === t.steps.length - 1;
-  c.innerHTML = `<div class="ct"><span class="eyebrow">${esc(t.title)}</span><span class="num" style="color:var(--muted);font-size:11.5px">Step ${S.tourStep + 1} of ${t.steps.length}</span></div><p>${esc(st.text())}</p>
-    <div class="cb"><button class="btn" data-t="back" ${S.tourStep ? '' : 'disabled'}>Back</button><button class="btn primary" data-t="next">${last ? 'Finish' : 'Next'}</button><button class="btn quiet" data-t="end">End tour</button></div>`;
+  const st = t.steps[S.tourStep], last = S.tourStep === t.steps.length - 1, writing = last && t.pending;
+  c.innerHTML = `<div class="ct"><span class="eyebrow">${t.run ? 'Agent tour &middot; ' : ''}${esc(t.title)}</span><span class="num" style="color:var(--muted);font-size:11.5px;white-space:nowrap">Step ${S.tourStep + 1} of ${t.steps.length}${t.pending ? '+' : ''}</span></div><p>${esc(st.text())}</p>
+    <div class="cb"><button class="btn" data-t="back" ${S.tourStep ? '' : 'disabled'}>Back</button><button class="btn primary" data-t="next" ${writing ? 'disabled' : ''}>${writing ? 'Writing' : last ? 'Finish' : 'Next'}</button><button class="btn quiet" data-t="end">End tour</button></div>`;
 }
 $('#coach').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -1380,6 +1404,113 @@ $('#coach').addEventListener('click', e => {
   if (b.dataset.t === 'end' || (b.dataset.t === 'next' && S.tourStep === t.steps.length - 1)) { endTour(); return; }
   S.tourStep += b.dataset.t === 'next' ? 1 : -1; runTour();
 });
+
+/* ---------- guide: tours an agent writes, received as AG-UI events ---------- */
+/* A run is one question. Its tour lives in the run's shared state and arrives as JSON Patch
+   deltas, so a kept event log (tour_runs.js) rebuilds the same tour with no server. */
+const AGENT = location.protocol === 'file:' ? null : 'agent';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+const G = { thread: uid(), messages: [], runs: [], running: null };
+const GRAPH_STAMP = D.producers.map(p => p.source + '@' + p.produced_at).sort().join(' ');
+
+function patchDoc(doc, ops) {
+  const next = structuredClone(doc);
+  for (const op of ops) {
+    const keys = op.path.split('/').slice(1).map(k => k.replace(/~1/g, '/').replace(/~0/g, '~'));
+    const last = keys.pop(); let at = next;
+    for (const k of keys) { at = at[k]; if (at == null) throw new Error('no ' + op.path); }
+    if (last === undefined || !['add', 'replace', 'remove'].includes(op.op)) throw new Error('unsupported ' + op.op + ' ' + op.path);
+    if (Array.isArray(at)) at.splice(last === '-' ? at.length : +last, op.op === 'add' ? 0 : 1, ...(op.op === 'remove' ? [] : [op.value]));
+    else if (op.op === 'remove') delete at[last]; else at[last] = op.value;
+  }
+  return next;
+}
+function showView(v) {
+  S.lens = v.lens; S.expanded = new Set(v.expanded.filter(id => byId.has(id)));
+  S.route = null; S.step = -1; S.sel = null; S.showFw = false;
+  if (v.route && routeOf[v.route]) followRoute(v.route, v.step ? { stepId: v.step } : {});
+  else if (v.focus?.type === 'node' && byId.has(v.focus.id)) selectNode(v.focus.id, { expand: false });
+  else if (v.focus?.type === 'edge') selectEdge(v.focus.src, v.focus.dst, { reveal: true });
+  else { update(); fit(); }
+}
+function sharedState() {
+  const t = TOURS[S.tour];
+  return {
+    view: { lens: S.lens, expanded: [...S.expanded], focus: S.sel ? { ...S.sel } : null, route: S.route, step: curStep()?.id ?? null },
+    tour: t ? { id: t.run?.id ?? null, title: t.title, at: S.tourStep, text: t.steps[S.tourStep].text() } : null,
+  };
+}
+function newRun(id, question, saved, stale = false) {
+  const run = { id, question, saved, stale, events: [], state: null, calls: new Map(), lookups: 0, status: 'Thinking', reply: '', error: '', tour: null };
+  G.runs.push(run); return run;
+}
+function onEvent(run, ev, live) {
+  run.events.push(ev);
+  if (ev.type === 'STATE_SNAPSHOT') run.state = ev.snapshot;
+  else if (ev.type === 'STATE_DELTA') { try { run.state = patchDoc(run.state, ev.delta); } catch (e) { console.warn('state delta skipped:', e.message); } }
+  else if (ev.type === 'TEXT_MESSAGE_START') run.reply = '';
+  else if (ev.type === 'TEXT_MESSAGE_CONTENT') run.reply += ev.delta;
+  else if (ev.type === 'TOOL_CALL_START') run.calls.set(ev.toolCallId, { name: ev.toolCallName, args: '' });
+  else if (ev.type === 'TOOL_CALL_ARGS') run.calls.get(ev.toolCallId).args += ev.delta;
+  else if (ev.type === 'TOOL_CALL_END') {
+    const c = run.calls.get(ev.toolCallId); let a = {}; try { a = JSON.parse(c.args || '{}'); } catch (e) { /* shown without arguments */ }
+    if (c.name === 'start_tour' || c.name === 'add_step') run.status = 'Writing the tour';
+    else { run.lookups++; const about = a.node_id || a.route || a.query || a.status; run.status = 'Reading ' + c.name.replace('_', ' ') + (about ? ' ' + (byId.has(about) ? tail(about) : about) : ''); }
+  }
+  else if (ev.type === 'RUN_ERROR') run.error = ev.message;
+  else if (ev.type === 'RUN_FINISHED') run.done = true;
+
+  const doc = run.state?.tour;
+  if (!doc || doc.id !== run.id) return;
+  if (!run.tour) { run.tour = { run, title: doc.title, blurb: doc.blurb, steps: [], pending: live }; TOURS.push(run.tour); }
+  const had = run.tour.steps.length;
+  for (const step of doc.steps.slice(had)) run.tour.steps.push({ go: () => showView(step.view), text: () => step.text });
+  if (live && run.tour.steps.length > had) { if (had) renderTour(); else startTour(TOURS.indexOf(run.tour)); }
+}
+function renderGuide() {
+  const run = G.running || G.runs.findLast(r => !r.saved), busy = !!G.running;
+  $('#ask-in').disabled = !AGENT || busy; $('#ask button').disabled = !AGENT || busy;
+  $('#ask-hint').textContent = AGENT ? '' : 'Needs mocks/tour_server.py. Kept tours replay without it.';
+  $('#guide-status').innerHTML = !run ? '' : busy ? `<p class="g-note busy">${esc(run.status)}</p>`
+    : (run.error ? `<p class="g-note err">${esc(run.error)}</p>` : '') + (run.reply ? `<p class="g-note">${esc(run.reply)}</p>` : '')
+      + `<p class="g-note count num">${plural(run.lookups, 'lookup')} in the graph${run.tour ? ', ' + plural(run.tour.steps.length, 'step') : ''}</p>`;
+  $('#guide-tours').innerHTML = G.runs.filter(r => r.tour && r.tour.steps.length).map(r => {
+    const i = TOURS.indexOf(r.tour), keep = r.saved ? (r.stale ? '<span title="Written against a different run of the dataset. Numbers in the text may not match the map.">kept, older data</span>' : 'kept') : r === G.running ? '' : `<button class="linkish" data-keep="${esc(r.id)}">Keep</button>`;
+    return `<button class="tour-btn ${S.tour === i ? 'on' : ''}" data-tour="${i}"><b>${esc(r.tour.title)}</b><span>${r.tour.steps.length} steps &middot; ${esc(r.tour.blurb)}</span></button>
+      <div class="g-meta"><span class="q" title="${esc(r.question)}">${esc(r.question)}</span><span>${keep}</span></div>`;
+  }).join('');
+}
+async function ask(question) {
+  const run = newRun(uid(), question, false);
+  G.messages.push({ id: uid(), role: 'user', content: question });
+  const input = { threadId: G.thread, runId: run.id, messages: G.messages, tools: [], context: [], forwardedProps: {}, state: sharedState() };
+  G.running = run; renderGuide();
+  try {
+    const res = await fetch(AGENT, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: JSON.stringify(input) });
+    if (!res.ok) throw new Error('The tour server answered ' + res.status + '.');
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += value;
+      for (let cut; (cut = buf.indexOf('\n\n')) >= 0; buf = buf.slice(cut + 2))
+        for (const line of buf.slice(0, cut).split('\n')) if (line.startsWith('data:')) { onEvent(run, JSON.parse(line.slice(5)), true); renderGuide(); }
+    }
+    if (!run.done && !run.error) run.error = 'The run ended before the agent finished.';
+  } catch (e) { run.error = e instanceof TypeError ? 'Could not reach the tour server.' : e.message; }
+  if (run.reply) G.messages.push({ id: uid(), role: 'assistant', content: run.reply });
+  if (run.tour) run.tour.pending = false;
+  G.running = null; renderGuide(); renderTour();
+}
+$('#ask').addEventListener('submit', e => { e.preventDefault(); const q = $('#ask-in').value.trim(); if (q && AGENT && !G.running) { $('#ask-in').value = ''; ask(q); } });
+$('#ask-in').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#ask').requestSubmit(); } });
+$('#guide-tours').addEventListener('click', async e => {
+  const b = e.target.closest('[data-keep]'); if (!b) return;
+  const run = G.runs.find(r => r.id === b.dataset.keep);
+  const res = await fetch('tours', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId: run.id }) }).catch(() => null);
+  if (res?.ok) run.saved = true; else run.error = 'Could not keep the tour. The server only holds runs from its current session.';
+  renderGuide();
+});
+for (const rec of window.OBSERVER_TOUR_RUNS || []) { const run = newRun(rec.runId, rec.question, true, rec.graph !== GRAPH_STAMP); for (const ev of rec.events) onEvent(run, ev, false); }
 
 /* ---------- keyboard ---------- */
 document.addEventListener('keydown', e => {
@@ -1409,6 +1540,7 @@ function update() {
   renderStrip();
   renderReader();
   renderTour();
+  renderGuide();
 }
 buildWorld();
 update();

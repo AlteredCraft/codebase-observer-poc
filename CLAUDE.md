@@ -15,6 +15,8 @@ A proof of concept with two packages in `src/`:
 
 `mocks/` holds three interactive UI design mocks (`atlas.html`, `metro.html`, `recon.html`) added after the POC. They are static pages that read `mocks/data.js`, a snapshot of `graph.db` written by `uv run python mocks/export_data.py`. They are sketches: not served by `observer serve`, not covered by tests, and nothing in `src/` imports from there. Do not wire them into `observer` or treat one as the chosen view without asking; `mocks/README.md` records where that work stopped and what it found.
 
+`mocks/tour_server.py` is an experiment on top of Atlas: an AG-UI endpoint where Claude writes a tour of the map for a question, each step checked against `graph.db` and sent as a JSON Patch on shared state. It is the one part of `mocks/` with tests (`mocks/test_tour_server.py`, a hand-built graph and a scripted model, no API calls) and its own `mocks` dependency group. When run through this server the page's `data.js` is built from `graph.db`, not read from the snapshot file. `mocks/tour_runs.js` holds kept tours as AG-UI event logs and is rewritten by the server's `POST /tours`.
+
 ## Commands
 
 ```sh
@@ -30,6 +32,9 @@ uv run observer check                 # exits 1 on layer violations
 uv run observer label                 # LLM labels; needs `ant auth login` or ANTHROPIC_API_KEY, costs money
 uv run observer serve                 # view + OTLP receiver on :8765
 uv run lint-imports                   # import-linter on relay
+
+uv run --group mocks python mocks/tour_server.py   # Atlas with agent tours on :8766; each question is a paid API call
+uv run --group mocks pytest mocks                  # tests for tour_server.py (not collected by plain `uv run pytest`)
 ```
 
 Live overlay: with `observer serve` running, start `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:8765 uv run relay`, then `uv run python scripts/traffic.py`.

@@ -37,6 +37,11 @@ dev = [
     "pytest>=8",
     "schemathesis>=4.34",
 ]
+mocks = [
+    "ag-ui-protocol>=1.0.0",
+    "jsonpatch>=1.48",
+    "jsonschema>=4.26.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

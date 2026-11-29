@@ -34,6 +34,12 @@ What that means in practice:
   Three interactive design mocks of the view are in [`mocks/`](mocks/README.md),
   with what building them showed. No code in `src/` changed and no direction
   was chosen.
+- **A third session (2026-11-29) added an agent experiment to the Atlas mock.**
+  `mocks/tour_server.py` serves an AG-UI endpoint behind `mocks/atlas.html`:
+  ask a question and an agent writes a tour of the map, with every step
+  checked against `graph.db`. It lives in `mocks/`, has its own dependency
+  group and tests, and changes nothing in `src/`. See
+  [`mocks/README.md`](mocks/README.md#ask-atlas-for-a-tour).
 
 See [Open questions](#open-questions) for what is undecided and
 [Handoff for future agents](#handoff-for-future-agents) before changing
@@ -183,6 +189,11 @@ Approach:
   earlier dungeon-crawler version, which was dropped. Which of the three, if
   any, becomes the view is open, and depends on the "who is this for"
   question above.
+- **A fixed view or one an agent drives.** The Atlas mock can now take a
+  question and have an agent write a tour of the map for it. Whether that is
+  better than hand-written tours, and whether the view should be something an
+  agent composes per question, is open. The owner has not yet compared the
+  two.
 - **Call order in traces.** All three mocks need the order of calls within a
   request and the dataset stores only counts per route. The mocks derive an
   order from call-site line numbers. Whether the trace pass should record it
@@ -212,6 +223,10 @@ State of the repository at handoff:
   and nothing in `src/` or `tests/` depends on them. `mocks/README.md` has
   their status, what building them showed, and a suggested order of next
   steps. Work stopped there on 2026-11-29 with no direction chosen.
+- `mocks/tour_server.py` (agent-written tours for Atlas) runs with
+  `uv run --group mocks python mocks/tour_server.py` and is tested with
+  `uv run --group mocks pytest mocks`. Plain `uv run pytest` does not collect
+  those tests. Each question to the agent is a paid Claude API call.
 
 How each step was verified, so you know what is and is not proven:
 
