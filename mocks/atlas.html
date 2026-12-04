@@ -112,7 +112,7 @@ kbd { font: 500 10.5px var(--f-mono); border: 1px solid var(--line); border-bott
 .req .rp { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
 .req .l2 { display: block; color: var(--muted); font-size: 11px; padding-left: 43px; }
 .m { font: 600 10px var(--f-mono); letter-spacing: .02em; width: 36px; flex: none; }
-.m-get { color: var(--ok); } .m-post { color: var(--accent); } .m-delete { color: var(--viol); }
+.m-get { color: var(--ok); } .m-post { color: var(--accent); } .m-put { color: var(--stat); } .m-delete { color: var(--viol); }
 details.fgroup { border-top: 1px solid var(--line-soft); }
 details.fgroup > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 6px 2px; cursor: pointer; font-weight: 500; }
 details.fgroup > summary::-webkit-details-marker { display: none; }
@@ -311,7 +311,7 @@ details.fgroup[open] > summary::after { content: "\2212"; }
 .nums div { padding: 7px 9px; border-right: 1px solid var(--line-soft); min-width: 0; }
 .nums div:last-child { border-right: 0; }
 .nums dt { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
-.nums dd { margin: 1px 0 0; font: 600 15px var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nums dd { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 5px; margin: 1px 0 0; font: 600 15px var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nums dd small { font: 400 10.5px var(--f-text); color: var(--muted); }
 .nums dd.bad { color: var(--viol); } .nums dd.none { color: var(--muted); font-weight: 400; }
 .r-note { color: var(--muted); font-size: 11.5px; margin: 6px 0 0; }
@@ -408,7 +408,7 @@ details.leaf .lw { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
 <div id="app">
   <header id="top">
     <button id="btn-rail" class="icon-btn only-narrow" aria-label="Open contents"><svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M0 1h14M0 6h14M0 11h14" stroke="currentColor" stroke-width="1.5"/></svg></button>
-    <div class="brand"><span class="mark" aria-hidden="true"></span><span class="bname">Observer Atlas</span><span class="pkg">relay</span></div>
+    <div class="brand"><span class="mark" aria-hidden="true"></span><span class="bname">Observer Atlas</span><span class="pkg">todo</span></div>
     <div class="snap-wrap">
       <button id="snap" aria-expanded="false" aria-controls="snap-pop"><span class="led"></span><span id="snap-sha"></span></button>
       <div id="snap-pop" hidden></div>
@@ -425,7 +425,7 @@ details.leaf .lw { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
       <section id="guide" class="rail-sec">
         <h2 class="eyebrow">Ask for a tour <small>written by an agent</small></h2>
         <form id="ask">
-          <textarea id="ask-in" rows="2" placeholder="Walk me through POST /ingest/{source_id}" aria-label="Question for the tour agent"></textarea>
+          <textarea id="ask-in" rows="2" placeholder="Walk me through POST /todos/{todo_id}/complete" aria-label="Question for the tour agent"></textarea>
           <div class="ask-row"><button class="btn primary" type="submit">Ask</button><span id="ask-hint"></span></div>
         </form>
         <div id="guide-status" aria-live="polite"></div>
@@ -447,7 +447,7 @@ details.leaf .lw { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
         <div id="coach" class="overlay" hidden></div>
       </div>
       <div id="strip" hidden></div>
-      <div id="mocknote">Mock. Real data from relay @875c605. Summaries are hand-written stand-ins for LLM labels.</div>
+      <div id="mocknote">Mock. Real data from todo.</div>
     </section>
     <aside id="reader" aria-label="Reader"></aside>
   </div>
@@ -466,6 +466,7 @@ details.leaf .lw { font: 500 11.5px var(--f-mono); overflow-wrap: anywhere; }
 (() => {
 'use strict';
 const D = window.OBSERVER_DATA;
+const PKG = D.meta.package;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -481,7 +482,7 @@ for (const n of D.nodes) { const k = n.parent || ''; if (!kidsOf.has(k)) kidsOf.
 for (const list of kidsOf.values()) list.sort((a, b) => (a.line_start ?? 0) - (b.line_start ?? 0) || a.name.localeCompare(b.name));
 const kids = id => kidsOf.get(id) || [];
 const isRoute = id => id.startsWith('route:');
-const short = id => isRoute(id) ? id.slice(6) : id === 'relay' ? 'relay' : id.replace(/^relay\./, '');
+const short = id => isRoute(id) ? id.slice(6) : id.startsWith(PKG + '.') ? id.slice(PKG.length + 1) : id;
 const tail = (id, n = 2) => isRoute(id) ? id.slice(6) : id.split('.').filter(s => s !== '<locals>').slice(-n).join('.');
 const inside = (x, id) => id === x || id.startsWith(x + '.') || (x === 'routes' && isRoute(id));
 function moduleOf(id) { for (let n = byId.get(id); n; n = byId.get(n.parent)) if (n.kind === 'module' || n.kind === 'route') return n.id; return null; }
@@ -490,9 +491,9 @@ const FUNCS = D.nodes.filter(n => n.kind === 'function');
 const fnCache = new Map();
 const fnsUnder = id => { if (!fnCache.has(id)) fnCache.set(id, FUNCS.filter(f => inside(id, f.id))); return fnCache.get(id); };
 const LAYERS = {
-  'relay.bootstrap': { key: 'boot', name: 'Bootstrap' }, 'relay.api': { key: 'api', name: 'API' },
-  'relay.adapters': { key: 'adp', name: 'Adapters' }, 'relay.services': { key: 'svc', name: 'Services' },
-  'relay.domain': { key: 'dom', name: 'Domain' },
+  'todo.bootstrap': { key: 'boot', name: 'Bootstrap' }, 'todo.api': { key: 'api', name: 'API' },
+  'todo.adapters': { key: 'adp', name: 'Adapters' }, 'todo.services': { key: 'svc', name: 'Services' },
+  'todo.domain': { key: 'dom', name: 'Domain' },
 };
 const hueOf = n => `var(--L-${n && LAYERS[n.layer] ? LAYERS[n.layer].key : 'out'})`;
 const rankOf = Object.fromEntries(D.layers.map(l => [l.module, l.rank]));
@@ -592,22 +593,22 @@ function lane(id, key, inner, cls = '') {
   const L = LAYERS[id];
   return `<div class="lane ${cls}" data-lanebox="${id}" style="--hue:var(--L-${key})">${laneHead(id, L.name, id, ruleFor(id))}${inner}</div>`;
 }
-const grid = (cols, ids) => `<div class="grid c${cols}">${ids.map(i => cardHTML('relay.' + i)).join('')}</div>`;
+const grid = (cols, ids) => `<div class="grid c${cols}">${ids.map(i => cardHTML(PKG + '.' + i)).join('')}</div>`;
 
 function buildWorld() {
   const chips = ROUTES.map(r => `<button class="rchip" data-id="${esc(r.id)}"><span class="m m-${r.method.toLowerCase()}">${r.method}</span><span>${esc(r.path)}</span><span class="steps"></span></button>`).join('');
   lanesEl.innerHTML = `
   <div class="band">
-    <div class="lane" data-lanebox="routes" style="--hue:var(--L-out);width:500px">${laneHead('routes', 'HTTP routes', '13 entry points', 'Every request trace starts at one of these')}<div class="chips">${chips}</div></div>
-    ${lane('relay.bootstrap', 'boot', grid(1, ['bootstrap']), 'grow')}
+    <div class="lane" data-lanebox="routes" style="--hue:var(--L-out);width:500px">${laneHead('routes', 'HTTP routes', `${ROUTES.length} entry points`, 'Every request trace starts at one of these')}<div class="chips">${chips}</div></div>
+    ${lane('todo.bootstrap', 'boot', grid(1, ['bootstrap']), 'grow')}
     <div class="lane outside grow" data-lanebox="outside" style="--hue:var(--L-out)"><div class="lane-h" style="cursor:default"><span class="l1"><span class="sw"></span><span class="ln">Outside</span></span><span class="lr">Not in the layer contract</span></div>${grid(1, ['telemetry'])}</div>
   </div>
   <div class="band">
-    ${lane('relay.api', 'api', grid(3, ['api.routes_registry', 'api.routes_events', 'api.routes_deliveries', 'api.app', 'api.deps', 'api.schemas', 'api.code_attributes']))}
-    ${lane('relay.adapters', 'adp', `<div class="group" data-lanebox="relay.adapters.sqlite"><button class="gl" data-lane="relay.adapters.sqlite">adapters.sqlite</button>${grid(2, ['adapters.sqlite.registry', 'adapters.sqlite.events', 'adapters.sqlite.deliveries', 'adapters.sqlite.db'])}</div><div class="loose">${grid(2, ['adapters.system', 'adapters.transport'])}</div>`, 'grow')}
+    ${lane('todo.api', 'api', grid(3, ['api.routes_lists', 'api.routes_todos', 'api.routes_reminders', 'api.app', 'api.deps', 'api.schemas', 'api.code_attributes']))}
+    ${lane('todo.adapters', 'adp', `<div class="group" data-lanebox="todo.adapters.sqlite"><button class="gl" data-lane="todo.adapters.sqlite">adapters.sqlite</button>${grid(2, ['adapters.sqlite.lists', 'adapters.sqlite.todos', 'adapters.sqlite.reminders', 'adapters.sqlite.db'])}</div><div class="loose">${grid(2, ['adapters.system', 'adapters.notifier'])}</div>`, 'grow')}
   </div>
-  <div class="band">${lane('relay.services', 'svc', grid(5, ['services.registry', 'services.stats', 'services.ingest', 'services.delivery', 'services.replay']), 'grow')}</div>
-  <div class="band" style="margin-bottom:0">${lane('relay.domain', 'dom', grid(4, ['domain.errors', 'domain.models', 'domain.transforms', 'domain.ports', 'domain.matching', 'domain.signing', 'domain.retry']), 'grow')}</div>`;
+  <div class="band">${lane('todo.services', 'svc', grid(4, ['services.lists', 'services.todos', 'services.stats', 'services.reminders']), 'grow')}</div>
+  <div class="band" style="margin-bottom:0">${lane('todo.domain', 'dom', grid(4, ['domain.models', 'domain.views', 'domain.ordering', 'domain.ports', 'domain.errors', 'domain.titles', 'domain.recurrence']), 'grow')}</div>`;
 }
 
 function rowsHTML(modId) {
@@ -747,11 +748,11 @@ function computePairs() {
 function styleOf(p) {
   if (S.lens === 'structure') return p.viol ? 'viol' : (p.imp || p.stat || p.route) ? 'neutral' : p.impl ? 'impl' : (p.onPath || p.onFw) ? 'pathonly' : null;
   if (S.lens === 'tests') {
+    if (p.viol) return 'viol';
     if (p.ro) return 'runonly';
     if (p.so && !p.conf && !p.route) return 'statonly';
     if (p.so) return 'mixed';
     if (p.conf || p.route) return 'confirmed';
-    if (p.viol) return 'viol';
     if (p.fw && p.syn) return 'fw';
     return (p.onPath || p.onFw) ? 'pathonly' : null;
   }
@@ -787,7 +788,7 @@ function placeLabel(p, text, placed, force) {
   return force ? bez(p.geo, .5) : null;
 }
 function labelFor(p, rest) {
-  if (p.viol && S.lens !== 'live') return 'breaks the contract';
+  if (p.viol && S.lens !== 'live' && !(S.lens === 'tests' && p.onPath)) return 'breaks the contract';
   if (S.lens === 'structure') { const t = []; if (p.imp) t.push(p.imp > 1 ? p.imp + ' imports' : 'import'); if (p.stat) t.push(plural(p.stat, 'call')); if (p.route) t.push('handler'); if (!t.length && p.impl) t.push('implements ' + p.impl); if (!t.length && p.syn) t.push('runtime ×' + fmt(p.syn)); return t.join(' · '); }
   if (S.lens === 'tests') return p.syn ? '×' + fmt(p.syn) + (p.synErr ? ` · ${fmt(p.synErr)} raised` : '') + (p.ro ? ' · runtime only' : '') : p.so ? 'never ran' : p.imp ? 'import' : '';
   if (rest && p.live) return (p.p95 != null ? 'p95 ' + ms(p.p95) : fmt(p.live)) + (p.liveErr / p.live >= .05 ? ' · ' + pct(p.liveErr, p.live) + ' err' : '');
@@ -972,7 +973,7 @@ map.addEventListener('click', e => {
   if (hit) { const p = pairs.get(hit.dataset.key); selectEdge(p.a, p.b); return; }
   const item = e.target.closest('[data-id]');
   if (item) { const id = item.dataset.id; if (isRoute(id)) followRoute(id.slice(6)); else selectNode(id); return; }
-  if (!S.route && !S.tour) { S.sel = null; update(); }
+  if (!S.route && S.tour == null) { S.sel = null; update(); }
 });
 map.addEventListener('dblclick', e => { const c = e.target.closest('.card-h'); if (c && !e.target.closest('.chev')) toggleExpand(c.dataset.id); });
 map.addEventListener('keydown', e => {
@@ -1026,13 +1027,13 @@ function openReader() { document.body.classList.add('reader-open'); }
 function renderRail() {
   const f = D.findings, sel = S.sel;
   const isSelEdge = (a, b) => sel?.type === 'edge' && sel.src === a && sel.dst === b;
-  const neverTag = x => x.layer === 'relay.bootstrap' ? 'startup code the tests do not start' : x.no_static_caller ? 'nothing calls it' : 'only called by code that never runs';
+  const neverTag = x => x.layer === 'todo.bootstrap' ? 'startup code the tests do not start' : x.no_static_caller ? 'nothing calls it' : 'only called by code that never runs';
   $('#rail-body').innerHTML = `
   <section class="rail-sec"><h2 class="eyebrow">Start here</h2>
     ${TOURS.map((t, i) => t.run ? '' : `<button class="tour-btn ${S.tour === i ? 'on' : ''}" data-tour="${i}"><b>${esc(t.title)}</b><span>${t.steps.length} steps &middot; ${esc(t.blurb)}</span></button>`).join('')}
   </section>
   <section class="rail-sec"><h2 class="eyebrow">Requests <small>follow one through the layers</small></h2>
-    ${ROUTES.map(r => `<button class="req ${S.route === r.route ? 'on' : ''}" data-route="${esc(r.route)}"><span class="l1"><span class="m m-${r.method.toLowerCase()}">${r.method}</span><span class="rp">${esc(r.path)}</span></span><span class="l2 num">${fmt(r.tests)} in tests${r.live ? ' &middot; live p95 ' + ms(r.live.p95_ms) : ''}</span></button>`).join('')}
+    ${ROUTES.map(r => `<button class="req ${S.route === r.route ? 'on' : ''}" data-route="${esc(r.route)}"><span class="l1"><span class="m m-${r.method.toLowerCase()}">${r.method}</span><span class="rp">${esc(r.path).replace(/\//g, '/<wbr>')}</span></span><span class="l2 num">${fmt(r.tests)} in tests${r.live ? ' &middot; live p95 ' + ms(r.live.p95_ms) : ''}</span></button>`).join('')}
   </section>
   <section class="rail-sec"><h2 class="eyebrow">Findings</h2>
     <details class="fgroup" open><summary><span class="fcount fc-viol">${f.violations.length}</span>Layer violation</summary>
@@ -1179,7 +1180,7 @@ function nodeView(id) {
   const layer = LAYERS[n.layer], tags = [];
   tags.push(`<span class="tag">${n.kind === 'group' ? 'entry points' : n.kind}</span>`);
   if (layer) tags.push(`<span class="tag" style="--hue:${hueOf(n)}"><span class="sw"></span>${layer.name} layer</span>`);
-  else if (n.kind !== 'route' && n.kind !== 'group' && n.id !== 'relay') tags.push('<span class="tag">outside the contract</span>');
+  else if (n.kind !== 'route' && n.kind !== 'group' && n.id !== PKG) tags.push('<span class="tag">outside the contract</span>');
   if (n.is_protocol) tags.push('<span class="tag">Protocol port</span>');
   if (n.is_wrapper) tags.push('<span class="tag">functools.wraps wrapper</span>');
   if (NEVER.has(id)) tags.push('<span class="tag never">no test ran this</span>');
@@ -1214,7 +1215,7 @@ function edgeView(sel) {
   let syn = 0, live = 0, liveErr = 0, p95 = null;
   for (const e of leaves) { if (e.kind === 'import' || e.kind === 'implements') continue; syn += e.synthetic['*']?.count || 0; const l = e.live['*']; if (l) { live += l.count; liveErr += l.errors; if (l.p95_ms != null) p95 = Math.max(p95 ?? 0, l.p95_ms); } }
   const cell = (label, v, cls = '') => `<div><dt>${label}</dt><dd class="${v == null ? 'none' : cls}">${v ?? '&ndash;'}</dd></div>`;
-  let h = `<div class="eyebrow">Edge</div><div class="edge-ends"><button data-go="${esc(sel.src)}">${esc(short(sel.src))}</button><span class="arrow">&darr; ${leaves.some(e => e.kind === 'import') && !leaves.some(e => e.kind === 'call') ? 'imports' : 'calls'}</span><button data-go="${esc(sel.dst)}">${esc(short(sel.dst))}</button></div>`;
+  let h = `<div class="eyebrow">Edge</div><div class="edge-ends"><button data-go="${esc(sel.src)}">${esc(short(sel.src))}</button><span class="arrow">&darr; ${!leaves.some(e => e.kind === 'import') ? 'calls' : leaves.some(e => e.kind === 'call') ? 'imports and calls' : 'imports'}</span><button data-go="${esc(sel.dst)}">${esc(short(sel.dst))}</button></div>`;
   if (viol) h += `<div class="callout"><b>Breaks the layer contract.</b> ${esc(LAYERS[byId.get(viol.src).layer].name)} may not import ${esc(LAYERS[byId.get(viol.dst).layer].name.toLowerCase())} (contract &ldquo;${esc(viol.violation)}&rdquo;). <span class="mono">observer check</span> and <span class="mono">lint-imports</span> both fail on line ${viol.line}.</div>`;
   h += `<dl class="nums">${cell('Test calls', syn ? fmt(syn) : null)}${cell('Live calls', live ? fmt(live) : null)}${cell('Live errors', live ? pct(liveErr, live) : null, liveErr / (live || 1) >= .25 ? 'bad' : '')}${cell('Live p95', ms(p95))}</dl>`;
   h += `<div class="r-sec"><h3 class="eyebrow">${leaves.length === 1 ? 'The edge' : plural(leaves.length, 'edge') + ' rolled up here'}</h3>`;
@@ -1232,7 +1233,7 @@ function edgeView(sel) {
   return h + '</div>';
 }
 function introView() {
-  return `<div class="intro"><div class="eyebrow">relay &middot; webhook relay</div><h2>${esc(byId.get('relay').title)} in four layers</h2><p>${esc(byId.get('relay').summary)}</p>
+  return `<div class="intro"><div class="eyebrow">${esc(PKG)} &middot; todo lists with reminders</div><h2>${esc(byId.get(PKG).title)} in four layers</h2><p>${esc(byId.get(PKG).summary)}</p>
     <ol>${D.layers.map(l => `<li style="--hue:var(--L-${LAYERS[l.module].key})"><span class="sw"></span><div><b>${LAYERS[l.module].name}</b><span>${esc(byId.get(l.module).summary)}</span></div></li>`).join('')}</ol>
     <ul class="hints"><li>Click a card to read it. Use its arrow to list classes and functions.</li><li>Pick a request on the left to walk its calls in order.</li><li>Press <kbd>/</kbd> to find anything by name.</li></ul>
     <p style="margin-top:14px"><button class="btn primary" data-tour="0">Take the first tour</button></p></div>`;
@@ -1254,7 +1255,7 @@ function renderReader() {
 $('#reader').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'reader-close') { document.body.classList.remove('reader-open'); return; }
-  if (b.dataset.go) { const id = b.dataset.go; if (id === 'relay') { S.sel = null; S.route = null; update(); return; } selectNode(id, { keepRoute: !!b.dataset.keep }); return; }
+  if (b.dataset.go) { const id = b.dataset.go; if (id === PKG) { S.sel = null; S.route = null; update(); return; } selectNode(id, { keepRoute: !!b.dataset.keep }); return; }
   if (b.dataset.edge) { const [a, c] = b.dataset.edge.split('|'); selectEdge(a, c, { reveal: true }); return; }
   if (b.dataset.follow) followRoute(b.dataset.follow);
   if (b.dataset.tour != null) startTour(+b.dataset.tour);
@@ -1301,8 +1302,8 @@ function renderLegend() {
 }
 $('.lens').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setLens(b.dataset.lens); });
 $('#snap-sha').textContent = (D.meta.commit || '').slice(0, 7);
-if (D.meta.hand_written_labels != null) $('#mocknote').textContent = `Mock. Real data from relay @${(D.meta.commit || '').slice(0, 7)}. ` + (D.meta.hand_written_labels ? `${D.meta.hand_written_labels} of ${D.nodes.filter(n => n.title).length} summaries are hand-written stand-ins for LLM labels.` : 'Summaries are LLM labels.');
-const PROD = { static: ['Static pass', 'Imports, symbols, calls and layer contracts read from the source.'], synthetic: ['Test traces', 'Calls recorded while the test suite ran.'], live: ['Live traffic', 'Spans posted by a running relay.'] };
+if (D.meta.hand_written_labels != null) $('#mocknote').textContent = `Mock. Real data from ${PKG} @${(D.meta.commit || '').slice(0, 7)}. ` + (D.meta.hand_written_labels ? `${D.meta.hand_written_labels} of ${D.nodes.filter(n => n.title).length} summaries ${D.meta.hand_written_labels === 1 ? 'is a hand-written stand-in for an LLM label' : 'are hand-written stand-ins for LLM labels'}.` : 'Summaries are LLM labels.');
+const PROD = { static: ['Static pass', 'Imports, symbols, calls and layer contracts read from the source.'], synthetic: ['Test traces', 'Calls recorded while the test suite ran.'], live: ['Live traffic', 'Spans posted by a running todo app.'] };
 $('#snap-pop').innerHTML = `<h4 class="eyebrow">Three data layers, one commit</h4><dl>${D.producers.map(p => `<div><dt>${PROD[p.source][0]}</dt><dd>${PROD[p.source][1]}<br><span class="mono">${esc(p.info)}</span> &middot; ${esc(p.produced_at.replace('T', ' ').slice(0, 16))} UTC</dd></div>`).join('')}</dl>`;
 const snapToggle = on => { $('#snap-pop').hidden = !on; $('#snap').setAttribute('aria-expanded', on); };
 $('#snap').addEventListener('click', e => { e.stopPropagation(); snapToggle(true); });
@@ -1311,7 +1312,7 @@ $('.snap-wrap').addEventListener('mouseleave', () => snapToggle(false));
 document.addEventListener('click', e => { if (!e.target.closest('.snap-wrap')) snapToggle(false); });
 
 /* ---------- search palette ---------- */
-const SEARCH = D.nodes.filter(n => n.kind !== 'group' && n.id !== 'relay').map(n => ({ n, id: n.id, name: n.name.toLowerCase(), full: short(n.id).toLowerCase(), title: (n.title || '').toLowerCase() }));
+const SEARCH = D.nodes.filter(n => n.kind !== 'group' && n.id !== PKG).map(n => ({ n, id: n.id, name: n.name.toLowerCase(), full: short(n.id).toLowerCase(), title: (n.title || '').toLowerCase() }));
 let palSel = 0, palRes = [];
 function palSearch(q) {
   q = q.trim().toLowerCase();
@@ -1327,7 +1328,7 @@ function palSearch(q) {
   palSel = 0; palDraw();
 }
 function palDraw() {
-  $('#pal-list').innerHTML = palRes.length ? palRes.map((s, i) => `<li role="option" aria-selected="${i === palSel}" data-i="${i}"><span class="pk">${s.n.kind}</span><span class="pi">${esc(short(s.id))}<span class="pt">${esc(s.n.title || (s.n.kind === 'route' ? 'Follow this request' : short(moduleOf(s.id) || '')))}</span></span></li>`).join('') : '<li style="color:var(--muted);cursor:default">Nothing in relay matches that.</li>';
+  $('#pal-list').innerHTML = palRes.length ? palRes.map((s, i) => `<li role="option" aria-selected="${i === palSel}" data-i="${i}"><span class="pk">${s.n.kind}</span><span class="pi">${esc(short(s.id))}<span class="pt">${esc(s.n.title || (s.n.kind === 'route' ? 'Follow this request' : short(moduleOf(s.id) || '')))}</span></span></li>`).join('') : `<li style="color:var(--muted);cursor:default">Nothing in ${esc(PKG)} matches that.</li>`;
   const on = $('#pal-list [aria-selected="true"]'); if (on) on.scrollIntoView({ block: 'nearest' });
 }
 function palOpen() { $('#palette').hidden = false; const i = $('#pal-in'); i.value = ''; palSearch(''); i.focus(); }
@@ -1347,41 +1348,42 @@ $('#palette').addEventListener('click', e => { if (e.target.id === 'palette') pa
 const E1 = (s, d) => findEdge(s, d) || { synthetic: {}, live: {} };
 const reqCount = +((D.producers.find(p => p.source === 'synthetic')?.info || '').match(/requests=(\d+)/) || [0, 0])[1];
 const confirmed = D.edges.filter(e => e.status === 'confirmed').length;
-const ING = 'POST /ingest/{source_id}', SEND = 'relay.adapters.transport.SimulatedTransport.send';
+const COMPLETE = 'POST /todos/{todo_id}/complete', REMIND = 'POST /reminders/send';
+const SVC = 'todo.services.todos.TodoService', SEND = 'todo.adapters.notifier.SimulatedNotifier.send', APPLY = 'todo.domain.views.apply_view';
 const base = (lens, expand = []) => { S.lens = lens; S.expanded = new Set(expand); S.route = null; S.step = -1; S.sel = null; S.showFw = false; };
 const tNode = (lens, id, expand = []) => () => { base(lens, expand); selectNode(id, { expand: false }); };
-const tStep = id => () => { S.lens = 'tests'; S.expanded = new Set(); followRoute(ING, { stepId: id }); };
-const pathStep = id => getPath(ING).main.find(s => s.id === id) || { count: 0, errors: 0 };
+const tStep = id => () => { S.lens = 'tests'; S.expanded = new Set(); followRoute(COMPLETE, { stepId: id }); };
+const pathStep = id => getPath(COMPLETE).main.find(s => s.id === id) || { count: 0, errors: 0 };
 const TOURS = [
   { title: 'The four layers', blurb: 'who may import whom', steps: [
     { go: () => { base('structure'); S.sel = { type: 'node', id: 'routes' }; update(); openReader(); fit(); }, text: () => `Every request enters through one of ${ROUTES.length} HTTP routes. Below them, the lanes are the layers of the import contract, with the most dependent layer at the top.` },
-    { go: tNode('structure', 'relay.bootstrap'), text: () => 'bootstrap is the composition root. It is the one module allowed to import every layer, because it builds the adapters and hands them to the services.' },
-    { go: tNode('structure', 'relay.api'), text: () => 'The API layer holds the routers and the request and response schemas. Each handler is one or two lines that call a service. It may import services and domain.' },
-    { go: tNode('structure', 'relay.adapters'), text: () => 'Adapters share a rank with the API. They implement the ports with SQLite, the system clock and a simulated transport. API and adapters may not import each other.' },
-    { go: tNode('structure', 'relay.services'), text: () => 'Services are the use cases: registry, ingest, delivery, replay, stats. They may import the domain and nothing above them.' },
-    { go: tNode('structure', 'relay.domain.ports'), text: () => 'The domain is the core. It holds dataclasses, pure functions and six Protocol ports. Services call the ports. The dotted arrows show which adapters implement them.' },
-    { go: () => { base('structure'); selectEdge('relay.services.replay', 'relay.adapters.transport', { reveal: true }); }, text: () => 'One import breaks the contract. services.replay imports SLOW_HOST from adapters.transport, so this arrow points up. The CI check fails on it.' },
+    { go: tNode('structure', 'todo.bootstrap'), text: () => 'bootstrap is the composition root. It is the one module allowed to import every layer, because it builds the adapters and hands them to the services.' },
+    { go: tNode('structure', 'todo.api'), text: () => 'The API layer holds the routers and the request and response schemas. Each handler is one or two lines that call a service. It may import services and domain.' },
+    { go: tNode('structure', 'todo.adapters'), text: () => 'Adapters share a rank with the API. They implement the ports with SQLite, the system clock, random ids and a simulated notifier. API and adapters may not import each other.' },
+    { go: tNode('structure', 'todo.services'), text: () => 'Services are the use cases: lists, todos, reminders, stats. They may import the domain and nothing above them.' },
+    { go: tNode('structure', 'todo.domain.ports'), text: () => `The domain is the core. It holds dataclasses, pure functions and ${D.nodes.filter(n => n.is_protocol).length} Protocol ports. Services call the ports. The dotted arrows show which adapters implement them.` },
+    { go: () => { base('structure'); selectEdge('todo.services.reminders', 'todo.adapters.notifier', { reveal: true }); }, text: () => `One import breaks the contract. services.reminders imports SLOW_CHANNEL from adapters.notifier on line ${D.findings.violations[0].line}, so this arrow points up. Only slow_reminders uses the constant. The CI check fails on the import.` },
   ] },
-  { title: 'Life of a webhook', blurb: 'POST /ingest, call by call', steps: [
-    { go: () => { S.lens = 'tests'; S.expanded = new Set(); followRoute(ING); }, text: () => `A source posts a signed event to POST /ingest/{source_id}. The tests sent this route ${fmt(routeOf[ING].tests)} requests and the live run sent ${fmt(routeOf[ING].live?.count || 0)}.` },
-    { go: tStep('relay.api.routes_events.ingest_event'), text: () => 'The handler is a single statement. It passes the raw body and two headers to IngestService.ingest, then shapes the result for the response.' },
-    { go: tStep('relay.services.ingest.IngestService.ingest'), text: () => { const s = pathStep('relay.services.ingest.IngestService.ingest'); return `ingest runs the whole use case: find the source, check the signature, store the event, fan out. ${fmt(s.errors)} of ${fmt(s.count)} test calls raised, mostly because the generated requests name a source that does not exist.`; } },
-    { go: tStep('relay.domain.signing.verify'), text: () => `verify recomputes the HMAC with the source secret and compares in constant time. Only ${fmt(pathStep('relay.domain.signing.verify').count)} test requests get this far.` },
-    { go: tStep('relay.adapters.sqlite.events.SqliteEventRepo.add'), text: () => 'The event is stored. The service calls the EventRepo port, and at runtime the call lands in SqliteEventRepo.add. Static analysis sees the port, the trace sees the adapter, and the graph joins the two.' },
-    { go: tStep('relay.services.ingest.IngestService.fan_out'), text: () => 'fan_out loads the rules and keeps the ones whose source and event-type pattern match this event.' },
-    { go: tStep('relay.services.delivery.DeliveryService.dispatch'), text: () => 'dispatch creates one delivery per matching rule and hands it to attempt.' },
-    { go: tStep('relay.services.delivery.DeliveryService.attempt'), text: () => 'attempt does the work: resolve the endpoint, transform the payload, send it, record the outcome.' },
-    { go: tStep('relay.domain.transforms.apply_transform'), text: () => 'The transform is looked up by name in a dict. The source has no direct call to passthrough or pick_fields, so only the trace knows which one ran.' },
-    { go: tStep(SEND), text: () => { const l = byId.get(SEND).stats.live?.['*']; return `The Transport port resolves to SimulatedTransport.send. In live traffic it failed ${pct(l.errors, l.calls)} of ${fmt(l.calls)} calls and carries most of the route's latency, with a p95 of ${ms(l.p95_ms)}.`; } },
-    { go: tStep('relay.adapters.sqlite.deliveries.SqliteDeliveryRepo.save'), text: () => 'The outcome is saved, either delivered or failed with a time for the next attempt. The response then returns up the same path.' },
+  { title: 'One request, call by call', blurb: 'POST /todos/{todo_id}/complete', steps: [
+    { go: () => { S.lens = 'tests'; S.expanded = new Set(); followRoute(COMPLETE); }, text: () => `A client marks a todo as done with POST /todos/{todo_id}/complete. The tests sent this route ${fmt(routeOf[COMPLETE].tests)} requests and the live run sent ${fmt(routeOf[COMPLETE].live?.count || 0)}.` },
+    { go: tStep('todo.api.routes_todos.complete_todo'), text: () => 'The handler is a single statement. It passes the todo id to TodoService.complete and gives the result to to_completion_out for the response.' },
+    { go: tStep(SVC + '.complete'), text: () => { const s = pathStep(SVC + '.complete'), g = pathStep(SVC + '.get'); return `complete runs the whole use case: load the todo, refuse one that is already done, save it as done, schedule the next one. ${fmt(s.errors)} of ${fmt(s.count)} test calls raised, ${fmt(g.errors)} of them in get because the generated request named a todo that does not exist.`; } },
+    { go: tStep(SVC + '.get'), text: () => { const g = pathStep(SVC + '.get'); return `get asks the TodoRepo port for the todo and raises NotFound when the port returns None. ${fmt(g.count - g.errors)} of ${fmt(g.count)} test requests found a todo and continued.`; } },
+    { go: tStep('todo.adapters.sqlite.todos.SqliteTodoRepo.get'), text: () => 'At runtime the port call lands in SqliteTodoRepo.get, which selects one row by id. Static analysis sees the port, the trace sees the adapter, and the graph joins the two.' },
+    { go: tStep('todo.adapters.system.SystemClock.now'), text: () => `complete copies the todo with done set to True and completed_at read from the Clock port, which is SystemClock.now at runtime. ${fmt(pathStep('todo.adapters.system.SystemClock.now').count)} test requests reached this line. The others raised NotFound or Conflict before it.` },
+    { go: tStep('todo.adapters.sqlite.todos.SqliteTodoRepo.save'), text: () => 'The copy is saved through the TodoRepo port. SqliteTodoRepo.save inserts the row, or updates it when the id already exists.' },
+    { go: tStep(SVC + '.schedule_next'), text: () => 'schedule_next handles repeating todos. It asks next_due for the following due date and returns None when there is none, so nothing else is created.' },
+    { go: tStep('todo.domain.recurrence.next_due'), text: () => 'next_due is a pure function in the domain. It adds one day or one week to the due date, and returns None when the todo does not repeat or has no due date.' },
+    { go: tStep(SVC + '._create'), text: () => `When there is a following date, _create builds a new todo with the same list, title, priority and repeat rule, due on that date, and saves it. In the tests, ${fmt(pathStep(SVC + '._create').count)} of ${fmt(pathStep(SVC + '.schedule_next').count)} completed todos repeated.` },
+    { go: tStep('todo.api.routes_todos.to_completion_out'), text: () => 'Back in the API layer, to_completion_out converts the completed todo and the next one, if there is one, to the response schema. The handler returns it.' },
   ] },
   { title: 'What the traces show', blurb: 'where source and runtime disagree', steps: [
     { go: () => { base('tests'); update(); fit(); }, text: () => `This lens compares two call graphs: the one read from the source, and the one recorded while ${fmt(reqCount)} test requests ran. ${fmt(confirmed)} calls appear in both.` },
-    { go: tNode('tests', 'relay.domain.transforms.apply_transform', ['relay.domain.transforms']), text: () => `${D.findings.runtime_only.length} calls exist only at runtime. apply_transform picks a function out of a dict, so the static graph has no edge to any of the four transforms.` },
-    { go: tNode('tests', 'relay.domain.retry.legacy_schedule', ['relay.domain.retry', 'relay.services.replay', 'relay.services.stats']), text: () => 'Four functions are never reached: legacy_schedule and the jittered_delay it calls, slow_endpoint_ids, and export_csv. No request path leads to them. They are marked with a hatch.' },
-    { go: tNode('tests', 'relay.bootstrap.main', ['relay.bootstrap']), text: () => 'Four more never ran, and these are still in use. main, create_app_from_env, configure_telemetry and git_revision are the startup path. The tests build the container directly and skip it.' },
-    { go: tNode('live', SEND, ['relay.adapters.transport']), text: () => { const l = byId.get(SEND).stats.live['*']; return `Live traffic adds counts, errors and p95. SimulatedTransport.send failed ${fmt(l.errors)} of ${fmt(l.calls)} live calls, because the demo traffic includes endpoints on flaky.test and down.test.`; } },
-    { go: () => { base('live'); selectEdge('relay.services.delivery', 'relay.adapters.transport', { reveal: true }); }, text: () => { const e = E1('relay.services.delivery.DeliveryService.attempt', SEND).live['*'] || {}; return `Width is call volume and colour is error rate. This edge is attempt calling the transport: ${fmt(e.count || 0)} live calls with a p95 of ${ms(e.p95_ms)}, out of the ingest route's ${ms(routeOf[ING].live?.p95_ms)}.`; } },
+    { go: tNode('tests', APPLY, ['todo.domain.views', 'todo.domain.ordering']), text: () => { const ro = D.findings.runtime_only; return `${ro.length} calls exist only at runtime. apply_view looks a function up by name in the VIEWS dict, so the static graph has no edge to any of the ${ro.filter(e => e.src === APPLY).length} view functions. The other call is in_display_order passing display_key to sorted as the key.`; } },
+    { go: tNode('tests', 'todo.domain.recurrence.legacy_next_workday', ['todo.domain.recurrence', 'todo.services.reminders', 'todo.services.stats']), text: () => `${D.findings.never_ran.filter(f => f.layer !== 'todo.bootstrap').length} functions are never reached: legacy_next_workday and the skip_weekend it calls, slow_reminders, and export_csv. No request path leads to them. They are marked with a hatch.` },
+    { go: tNode('tests', 'todo.bootstrap.main', ['todo.bootstrap']), text: () => `${D.findings.never_ran.filter(f => f.layer === 'todo.bootstrap').length} more never ran, and these are still in use. main, create_app_from_env, configure_telemetry and git_revision are the start-up path. The tests call build_container directly and skip it.` },
+    { go: tNode('live', SEND, ['todo.adapters.notifier']), text: () => { const l = byId.get(SEND).stats.live['*']; return `Live traffic adds counts, errors and p95. SimulatedNotifier.send raised on ${fmt(l.errors)} of ${fmt(l.calls)} live calls, because the pager channel raises ConnectionError. Its p95 is ${ms(l.p95_ms)}, because the push channel sleeps before it returns. The SMS channel returns False 40% of the time without raising, so those failures are not counted as errors.`; } },
+    { go: () => { base('live'); selectEdge('todo.services.reminders', 'todo.adapters.notifier', { reveal: true }); }, text: () => { const e = E1('todo.services.reminders.ReminderService.remind', SEND).live['*'] || {}; return `Width is call volume and colour is error rate. This edge is remind calling the notifier: ${fmt(e.count || 0)} live calls with a p95 of ${ms(e.p95_ms)}. send_due calls remind once for each due todo, one after another, so POST /reminders/send has a p95 of ${ms(routeOf[REMIND].live?.p95_ms)}.`; } },
   ] },
 ];
 function startTour(i) { S.tour = i; S.tourStep = 0; runTour(); }

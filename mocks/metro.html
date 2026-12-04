@@ -18,7 +18,7 @@
   --station: #ffffff; --station-line: #131a2b; --code-bg: #f1f3ee; --hl: #fff1b8;
   --tk-kw: #1b2f7a; --tk-str: #1c7c45; --tk-com: #8a8f9c; --tk-def: #a8327a; --tk-num: #a86200; --tk-dec: #6a3fc2;
   --l0: #1c7ed6; --l1: #e8590c; --l2: #2f9e44; --l3: #ae3ec9; --l4: #d9a400; --l5: #0c9f8f; --l6: #8d6e63;
-  --l7: #e03131; --l8: #3b5bdb; --l9: #74a80f; --l10: #d6336c; --l11: #1098ad; --l12: #7048e8;
+  --l7: #e03131; --l8: #3b5bdb; --l9: #74a80f; --l10: #d6336c; --l11: #1098ad; --l12: #7048e8; --l13: #5c677d;
   --font: "Overpass", "Helvetica Neue", Arial, sans-serif;
   --mono: "Overpass Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -33,7 +33,7 @@
     --station: #f2f4fa; --station-line: #f2f4fa; --code-bg: #0e1526; --hl: #3a3312;
     --tk-kw: #8fb0ff; --tk-str: #7bd6a0; --tk-com: #6b7690; --tk-def: #f29fd0; --tk-num: #f0a93b; --tk-dec: #b197fc;
     --l0: #4dabf7; --l1: #ff8a3d; --l2: #51cf66; --l3: #cc5de8; --l4: #ffd43b; --l5: #20c9b5; --l6: #b0958a;
-    --l7: #ff5252; --l8: #748ffc; --l9: #a9e34b; --l10: #f76ea0; --l11: #3bc9db; --l12: #9775fa;
+    --l7: #ff5252; --l8: #748ffc; --l9: #a9e34b; --l10: #f76ea0; --l11: #3bc9db; --l12: #9775fa; --l13: #a7b1c6;
     color-scheme: dark;
   }
 }
@@ -47,7 +47,7 @@
   --station: #f2f4fa; --station-line: #f2f4fa; --code-bg: #0e1526; --hl: #3a3312;
   --tk-kw: #8fb0ff; --tk-str: #7bd6a0; --tk-com: #6b7690; --tk-def: #f29fd0; --tk-num: #f0a93b; --tk-dec: #b197fc;
   --l0: #4dabf7; --l1: #ff8a3d; --l2: #51cf66; --l3: #cc5de8; --l4: #ffd43b; --l5: #20c9b5; --l6: #b0958a;
-  --l7: #ff5252; --l8: #748ffc; --l9: #a9e34b; --l10: #f76ea0; --l11: #3bc9db; --l12: #9775fa;
+  --l7: #ff5252; --l8: #748ffc; --l9: #a9e34b; --l10: #f76ea0; --l11: #3bc9db; --l12: #9775fa; --l13: #a7b1c6;
   color-scheme: dark;
 }
 
@@ -249,8 +249,8 @@ details.fw > summary { cursor: pointer; margin-left: 19px; font-size: 12px; font
 <div class="app">
   <header class="top">
     <div class="brand"><span class="roundel" aria-hidden="true"></span><h1>Observer Metro</h1></div>
-    <span class="chip" id="chip">relay</span>
-    <span class="mocknote" id="mocknote">Mock. Real data from relay. Summaries are hand-written stand-ins for LLM labels.</span>
+    <span class="chip" id="chip">todo</span>
+    <span class="mocknote" id="mocknote">Mock. Real data from todo.</span>
     <button class="hbtn" id="howto" type="button">How to read this map</button>
   </header>
 
@@ -317,23 +317,29 @@ const byId = new Map(D.nodes.map(n => [n.id, n]));
 const kids = new Map();
 for (const n of D.nodes) { if (!kids.has(n.parent)) kids.set(n.parent, []); kids.get(n.parent).push(n); }
 function moduleOf(id) { let n = byId.get(id); while (n && n.kind !== 'module' && n.kind !== 'route') n = byId.get(n.parent); return n ? n.id : null; }
-const ZONES = { 'relay.api': 'api', 'relay.services': 'services', 'relay.adapters': 'adapters', 'relay.domain': 'domain', 'relay.bootstrap': 'outside' };
+const PKG = D.meta.package + '.';
+const ZONES = { [PKG + 'api']: 'api', [PKG + 'services']: 'services', [PKG + 'adapters']: 'adapters', [PKG + 'domain']: 'domain', [PKG + 'bootstrap']: 'outside' };
 const ZONE_NAME = { api: 'API', services: 'Services', adapters: 'Adapters', domain: 'Domain', outside: 'Outside the zones' };
 const zoneOf = mid => { const n = byId.get(mid); return (n && ZONES[n.layer]) || 'outside'; };
-function stationName(mid) { return mid.replace(/^relay\./, '').replace(/^(api|services|adapters|domain)\./, ''); }
+const short = id => id.startsWith(PKG) ? id.slice(PKG.length) : id;
+function stationName(mid) { return short(mid).replace(/^(api|services|adapters|domain)\./, ''); }
 function fnName(id) { const m = moduleOf(id); return (m && id.startsWith(m + '.') ? id.slice(m.length + 1) : id).replace('.<locals>.', ' > '); }
-const short = id => id.replace(/^relay\./, '');
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const ms = v => v == null ? 'n/a' : (v >= 100 ? v.toFixed(0) : v.toFixed(1)) + ' ms';
 const sha = (D.meta.commit || '').slice(0, 7);
 $('#chip').textContent = D.meta.package + ' @' + sha;
-$('#mocknote').textContent = 'Mock. Real data from ' + D.meta.package + ' @' + sha + '. Summaries are hand-written stand-ins for LLM labels.';
+const byHand = D.meta.hand_written_labels;
+if (byHand != null) $('#mocknote').textContent = 'Mock. Real data from ' + D.meta.package + ' @' + sha + '. ' + (byHand
+  ? byHand + ' of ' + D.nodes.filter(n => n.title).length + ' summaries ' + (byHand === 1 ? 'is a hand-written stand-in for an LLM label.' : 'are hand-written stand-ins for LLM labels.')
+  : 'Summaries are LLM labels.');
 
 /* ---------- lines ---------- */
-const ORDER = ['POST /sources', 'GET /sources', 'POST /endpoints', 'GET /endpoints', 'GET /rules', 'POST /rules', 'DELETE /rules/{rule_id}',
-  'POST /ingest/{source_id}', 'POST /events/{event_id}/replay', 'GET /deliveries/{delivery_id}', 'POST /deliveries/retry-due', 'GET /deliveries', 'GET /stats'];
+const ORDER = ['GET /lists', 'POST /lists', 'DELETE /lists/{list_id}',
+  'POST /lists/{list_id}/todos/clear-completed', 'POST /lists/{list_id}/todos', 'GET /lists/{list_id}/todos',
+  'PUT /todos/{todo_id}', 'DELETE /todos/{todo_id}', 'GET /todos/{todo_id}', 'POST /todos/{todo_id}/reopen', 'POST /todos/{todo_id}/complete',
+  'GET /stats', 'POST /reminders/send', 'GET /reminders'];
 const routeNames = ORDER.filter(r => D.paths[r]).concat(D.routes.filter(r => !ORDER.includes(r)));
-const LINKED = [['relay.api.code_attributes', 'relay.telemetry']];
+const LINKED = [[PKG + 'api.code_attributes', PKG + 'telemetry']];
 const isLinked = (a, b) => LINKED.some(p => p[0] === a && p[1] === b);
 const funcLines = new Map(), modLines = new Map();
 const TH = { bad: 0.5, warnErr: 0.1, warnP95: 100 };
@@ -342,7 +348,7 @@ const LINES = routeNames.map((route, i) => {
   const tid = 'route:' + route, steps = D.paths[route] || [];
   const sp = route.indexOf(' ');
   const edge = D.edges.find(e => e.kind === 'route' && e.src === tid) || { synthetic: {}, live: {} };
-  const L = { i, route, tid, steps, method: route.slice(0, sp), path: route.slice(sp + 1), color: 'var(--l' + (i % 13) + ')',
+  const L = { i, route, tid, steps, method: route.slice(0, sp), path: route.slice(sp + 1), color: 'var(--l' + (i % 14) + ')',
     reqs: (edge.synthetic[route] || {}).count || 0, live: edge.live[route] || null, mods: new Set(), links: [], linkKeys: new Set() };
   const add = (a, b) => { if (!a || !b || a === b || isLinked(a, b)) return; const k = a + '>' + b; if (!L.linkKeys.has(k)) { L.linkKeys.add(k); L.links.push([a, b]); } };
   const d0 = steps.filter(s => s.depth === 0);
@@ -367,37 +373,42 @@ const LINES = routeNames.map((route, i) => {
 const STATUS = { good: 'Good service', warn: 'Delays', bad: 'Disruption', none: 'No live data' };
 const maxLive = Math.max(1, ...LINES.map(L => L.live ? L.live.count : 0));
 const neverRan = new Map(D.findings.never_ran.map(f => [f.id, f]));
+const UNMAPPED_AT = [...new Set(D.findings.runtime_only.map(v => moduleOf(v.src)))].sort();
+const UNMAPPED_WHY = {
+  'todo.domain.views.apply_view': ['the dict dispatch', 'the callee is picked from the VIEWS dict by name'],
+  'todo.domain.ordering.in_display_order': ['the sort key', 'the callee is passed to sorted() as the key function and sorted() makes the call'],
+};
+const unmappedWhy = src => UNMAPPED_WHY[src] || ['a call', 'the call is not written as a direct call in the source'];
 
 /* ---------- stations ---------- */
 const P = 7, HW = 9, CH = 8;
 const POS = {
-  'relay.api.code_attributes': { x: 232, y: 210, lab: ['s', 0, -14] },
-  'relay.api.deps': { x: 296, y: 210, lab: ['b'] },
-  'relay.telemetry': { x: 232, y: 384, lab: ['l', 0, -6], sub: 'outside the zones' },
-  'relay.api.routes_registry': { x: 426, y: 64, lab: ['t'] },
-  'relay.api.schemas': { x: 426, y: 160, lab: ['r', 0, -6] },
-  'relay.api.routes_events': { x: 426, y: 259, lab: ['s', -6, -12] },
-  'relay.api.app': { x: 426, y: 310, lab: ['b', 0, -1] },
-  'relay.api.routes_deliveries': { x: 426, y: 374, lab: ['b'] },
-  'relay.bootstrap': { x: 330, y: 506, lab: ['r', 0, -6], sub: 'closed: start-up only' },
-  'relay.services.replay': { x: 516, y: 300, lab: ['b', -29, 0] },
-  'relay.services.ingest': { x: 586, y: 259, lab: ['t'] },
-  'relay.services.stats': { x: 586, y: 430, lab: ['b'] },
-  'relay.services.delivery': { x: 686, y: 360, lab: ['b', -26, 0] },
-  'relay.services.registry': { x: 806, y: 64, lab: ['t'] },
-  'relay.adapters.sqlite.registry': { x: 966, y: 64, lab: ['t'] },
-  'relay.adapters.system': { x: 966, y: 180, lab: ['r'] },
-  'relay.adapters.sqlite.events': { x: 966, y: 259, lab: ['sb', 12, -2], name: 'events', sub: 'sqlite' },
-  'relay.adapters.sqlite.deliveries': { x: 966, y: 360, lab: ['s', 12, -26], name: 'deliveries', sub: 'sqlite' },
-  'relay.adapters.transport': { x: 966, y: 432, lab: ['r'] },
-  'relay.adapters.sqlite.db': { x: 1136, y: 210, lab: ['s', -6, -13] },
-  'relay.domain.errors': { x: 871, y: 520, lab: ['r'] },
-  'relay.domain.transforms': { x: 871, y: 590, lab: ['r', 14, 0] },
-  'relay.domain.matching': { x: 666, y: 590, lab: ['t'] },
-  'relay.domain.signing': { x: 666, y: 640, lab: ['b'] },
-  'relay.domain.retry': { x: 766, y: 640, lab: ['b'] },
-  'relay.domain.models': { x: 862, y: 664, lab: ['l', 0, -6] },
-  'relay.domain.ports': { x: 918, y: 664, lab: ['r', 0, -6] },
+  'todo.api.code_attributes': { x: 258, y: 210, lab: ['s', 0, -14] },
+  'todo.api.deps': { x: 322, y: 210, lab: ['b'] },
+  'todo.telemetry': { x: 258, y: 384, lab: ['l', 0, -6], sub: 'outside the zones' },
+  'todo.api.routes_lists': { x: 430, y: 99, lab: ['t'] },
+  'todo.api.schemas': { x: 504, y: 150, lab: ['b'] },
+  'todo.api.app': { x: 430, y: 217, lab: ['b'] },
+  'todo.api.routes_todos': { x: 504, y: 231, lab: ['t', -6, 0] },
+  'todo.api.routes_reminders': { x: 430, y: 554, lab: ['b'] },
+  'todo.bootstrap': { x: 190, y: 540, lab: ['r', 0, -6], sub: 'closed: start-up only' },
+  'todo.services.lists': { x: 690, y: 99, lab: ['b'] },
+  'todo.services.todos': { x: 580, y: 231, lab: ['b', -14, 0] },
+  'todo.services.stats': { x: 610, y: 504, lab: ['t'] },
+  'todo.services.reminders': { x: 610, y: 561, lab: ['sb', 10, 0] },
+  'todo.domain.titles': { x: 800, y: 64, lab: ['r'] },
+  'todo.domain.errors': { x: 800, y: 224, lab: ['t'] },
+  'todo.domain.recurrence': { x: 800, y: 330, lab: ['t'] },
+  'todo.domain.ordering': { x: 800, y: 365, lab: ['t'] },
+  'todo.domain.views': { x: 800, y: 400, lab: ['t'] },
+  'todo.domain.models': { x: 776, y: 452, lab: ['b'] },
+  'todo.domain.ports': { x: 826, y: 452, lab: ['b'] },
+  'todo.adapters.sqlite.lists': { x: 1016, y: 99, lab: ['t'] },
+  'todo.adapters.sqlite.todos': { x: 1016, y: 224, lab: ['s', 12, -26], name: 'todos', sub: 'sqlite' },
+  'todo.adapters.system': { x: 915, y: 420, lab: ['s', 4, -12] },
+  'todo.adapters.sqlite.reminders': { x: 1016, y: 554, lab: ['s', 12, -26], name: 'reminders', sub: 'sqlite' },
+  'todo.adapters.notifier': { x: 1016, y: 610, lab: ['r'] },
+  'todo.adapters.sqlite.db': { x: 1140, y: 210, lab: ['s', -6, -26], name: 'db', sub: 'sqlite' },
 };
 const ST = new Map();
 let spare = 0;
@@ -470,25 +481,26 @@ function el(tag, attrs, parent, text) { const e = document.createElementNS(NS, t
 const lineG = [], termG = [];
 let trainG, ringEl, violG;
 function draw() {
+  const ZONE_BOTTOM = 628;
   const zones = [
-    ['api', 'Zone 1: API', 'M206,40H472V440H338V330H206Z', 'var(--zone-a)', 210, 28],
-    ['services', 'Zone 2: Services', 'M498,40H838V462H498Z', 'var(--zone-b)', 502, 28],
-    ['adapters', 'Zone 3: Adapters', 'M938,40H1176V470H938Z', 'var(--zone-d)', 942, 28],
-    ['domain', 'Zone 4: Domain', 'M638,502H990V684H638Z', 'var(--zone-c)', 642, 708],
+    ['api', 'Zone 1: API', `M232,40H540V${ZONE_BOTTOM}H376V338H232Z`, 'var(--zone-a)', 236, 28],
+    ['services', 'Zone 2: Services', `M566,40H732V${ZONE_BOTTOM}H566Z`, 'var(--zone-b)', 570, 28],
+    ['domain', 'Zone 3: Domain', `M758,40H850V${ZONE_BOTTOM}H758Z`, 'var(--zone-c)', 762, 28],
+    ['adapters', 'Zone 4: Adapters', `M876,40H1180V${ZONE_BOTTOM}H876Z`, 'var(--zone-d)', 1176, 28, 'end'],
   ];
   const zg = el('g', {});
-  for (const z of zones) { el('path', { class: 'zone', d: z[2], fill: z[3], stroke: z[3] }, zg); el('text', { class: 'zlab', x: z[4], y: z[5] }, zg, z[1]); }
-  el('text', { class: 'zlab', x: 144, y: 96, 'text-anchor': 'end' }, zg, 'Termini: HTTP routes');
-  el('text', { class: 'zlab', x: 232, y: 500, 'text-anchor': 'middle' }, zg, 'Outside the zones');
+  for (const z of zones) { el('path', { class: 'zone', d: z[2], fill: z[3], stroke: z[3] }, zg); el('text', { class: 'zlab', x: z[4], y: z[5], 'text-anchor': z[6] || 'start' }, zg, z[1]); }
+  el('text', { class: 'zlab', x: 144, y: 90, 'text-anchor': 'end' }, zg, 'Termini: HTTP routes');
+  el('text', { class: 'zlab', x: 258, y: 512, 'text-anchor': 'middle' }, zg, 'Outside the zones');
 
-  // the import that breaks the layer contract
-  const rp = ST.get('relay.services.replay'), tr = ST.get('relay.adapters.transport');
+  // imports that break the layer contract; the track runs below the zone boxes
   violG = el('g', { class: 'viol' });
-  if (rp && tr) {
-    const y0 = capBot(rp), yb = 482, y1 = capBot(tr);
-    el('path', { d: `M${rp.x},${y0}V${yb - 8}L${rp.x + 8},${yb}H${tr.x - 8}L${tr.x},${yb - 8}V${y1}` }, violG);
-    el('text', { x: tr.x + 14, y: y1 + 14 }, violG, 'Against zone rules');
-    el('title', {}, violG, 'relay.services.replay imports relay.adapters.transport. Services may not import adapters.');
+  for (const v of D.findings.violations) {
+    const from = ST.get(v.src), to = ST.get(v.dst); if (!from || !to) continue;
+    const g = el('g', {}, violG), y0 = capBot(from), yb = ZONE_BOTTOM + 22, y1 = capBot(to);
+    el('path', { d: `M${from.x},${y0}V${yb - 8}L${from.x + 8},${yb}H${to.x - 8}L${to.x},${yb - 8}V${y1}` }, g);
+    el('text', { x: to.x + 14, y: y1 + 14 }, g, 'Against zone rules');
+    el('title', {}, g, `${v.src} imports ${v.dst}. The contract "${v.contract}" does not allow it.`);
   }
 
   const items = routeAll();
@@ -529,10 +541,10 @@ function draw() {
     el('title', {}, g, short(st.id) + (st.node.title ? ': ' + st.node.title : ''));
     st.g = g;
   }
-  const tf = ST.get('relay.domain.transforms');
-  if (tf && D.findings.runtime_only.length) {
-    const g = el('g', {}, stLayer), y = capTop(tf) + 4, yb = capBot(tf) - 4;
-    el('path', { class: 'unm', d: `M${tf.x + HW + 1},${y}C${tf.x + 34},${y - 10} ${tf.x + 34},${yb + 10} ${tf.x + HW + 1},${yb}` }, g);
+  for (const id of UNMAPPED_AT) {
+    const st = ST.get(id); if (!st) continue;
+    const g = el('g', {}, stLayer), mid = (capTop(st) + capBot(st)) / 2, y = Math.min(capTop(st) + 4, mid - 6), yb = Math.max(capBot(st) - 4, mid + 6);
+    el('path', { class: 'unm', d: `M${st.x + HW + 1},${y}C${st.x + 34},${y - 10} ${st.x + 34},${yb + 10} ${st.x + HW + 1},${yb}` }, g);
     el('title', {}, g, 'Unmapped track: calls that traces saw and the static map does not have');
   }
 
@@ -688,8 +700,8 @@ function renderRide() {
   const caller = byId.get(s.caller);
   if (!caller || caller.kind === 'route') {
     $('#codeA').innerHTML = `<h3>Called by the framework</h3><div class="note">${s.kind === 'route'
-      ? 'FastAPI calls this handler because the route declares it. There is no caller inside relay.'
-      : 'FastAPI runs this for every request on the route (middleware, a <code>Depends</code> provider or the error handler). There is no caller inside relay.'}</div>`;
+      ? 'FastAPI calls this handler because the route declares it. There is no caller inside ' + esc(D.meta.package) + '.'
+      : 'FastAPI runs this for every request on the route (middleware, a <code>Depends</code> provider or the error handler). There is no caller inside ' + esc(D.meta.package) + '.'}</div>`;
   } else {
     const via = s.via_port ? ` through port <code>${esc(short(s.via_port).replace('domain.ports.', ''))}</code>` : '';
     const where = s.line ? ' line ' + s.line : '';
@@ -737,13 +749,13 @@ const chips = arr => `<div class="linechips">${arr.map(i => `<button type="butto
 
 function closedReason(f) {
   const n = byId.get(f.id);
-  if (n && n.layer === 'relay.bootstrap') return 'Start-up path. The tests build the app another way, so no test starts here.';
+  if (n && n.layer === PKG + 'bootstrap') return 'Start-up path. The tests build the app another way, so no test starts here.';
   return f.no_static_caller ? 'Nothing calls it.' : 'Only called by code that never ran.';
 }
 function stationReason(st) {
   const fns = descend(st.id), cls = (kids.get(st.id) || []).filter(c => c.kind === 'class');
   if (cls.some(c => c.is_protocol)) return 'Protocol declarations. A call made through a port stops at the adapter that implements it, and the line diagram says which port.';
-  if (!fns.length) return 'Declarations only (' + plural(cls.length, 'class') + '). Nothing here is called during a request.';
+  if (!fns.length) return 'Declarations only (' + cls.length + (cls.length === 1 ? ' class' : ' classes') + '). Nothing here is called during a request.';
   const ran = fns.filter(f => f.stats && f.stats.synthetic).length;
   return 'Runs at start-up, before any request, so no line stops here. ' + ran + ' of its ' + fns.length + ' functions ran in the test session; the rest are closed platforms.';
 }
@@ -752,10 +764,11 @@ function paneGuide() {
   const all = [...funcLines.entries()].map(([id, s]) => ({ id, n: s.size })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
   const every = all.filter(f => f.n === LINES.length), rest = all.filter(f => f.n < LINES.length && f.n > 1).slice(0, 7);
   const longest = LINES.slice().sort((a, b) => b.steps.length - a.steps.length)[0];
+  const unmappedSites = [...new Map(D.findings.runtime_only.map(v => [v.src, `${unmappedWhy(v.src)[0]} in <code>${esc(short(moduleOf(v.src)))}</code>`])).values()].join(' and ');
   const row = f => `<button type="button" class="rowbtn" data-st="${esc(moduleOf(f.id))}"><span class="t">${esc(fnName(f.id))}</span><span class="s">${esc(stationName(moduleOf(f.id)))} station, ${f.n} of ${LINES.length} lines ${dots(funcLines.get(f.id))}</span></button>`;
   return `<h2>Every route is a line. The code it runs is where it stops.</h2>
     <p class="lead">${LINES.length} lines cross ${[...ST.values()].filter(s => !s.terminus && !s.closed).length} stations. Pick a line to see what a request does in order, or a station to see who shares it.</p>
-    <button type="button" class="cta" data-line="${longest.i}">Start with ${esc(longest.route)}<small>The longest line: ${longest.steps.length} stops through all four zones.</small></button>
+    <button type="button" class="cta" data-line="${longest.i}">Start with ${esc(longest.route)}<small>The longest line: ${longest.steps.length} stops in ${plural(new Set([...longest.mods].map(zoneOf).filter(z => z !== 'outside')).size, 'zone')}.</small></button>
     <h3>On every line</h3><div class="rows">${every.map(row).join('')}</div>
     <h3>Busiest interchanges after that</h3><div class="rows">${rest.map(row).join('')}</div>
     <h3 id="legend">How to read this map</h3>
@@ -767,15 +780,15 @@ function paneGuide() {
       <dt>Stop (platform)</dt>
       <dd>A function. Stops appear in the line diagram and in the station view, in call order.</dd>
       <dt>Zone</dt>
-      <dd>A layer of the import contract: API, services, adapters, domain. Requests travel left to right. Services reach adapters through ports and reach the domain directly.</dd>
+      <dd>A layer of the import contract: API, services, domain, adapters. Requests travel left to right. Services reach adapters through ports and reach the domain directly.</dd>
       <dt><svg width="34" height="22"><rect x="9" y="2" width="16" height="18" rx="4" fill="none" stroke="var(--ink3)" stroke-width="2" stroke-dasharray="3 3"/></svg>Closed station, closed platform</dt>
       <dd>Code no test request reached. For a platform the station view says why: nothing calls it, or it is on a start-up path the tests do not use.</dd>
       <dt><svg width="34" height="22"><path d="M8,4C30,-2 30,24 8,18" fill="none" stroke="var(--unmapped)" stroke-width="2.5" stroke-dasharray="3 3.5"/></svg>Unmapped track</dt>
-      <dd>A call the traces saw that static analysis has no edge for. Here it is the dict dispatch in <code>domain.transforms</code>.</dd>
+      <dd>A call the traces saw that static analysis has no edge for. Here it is ${unmappedSites}.</dd>
       <dt><svg width="34" height="10"><line x1="2" y1="5" x2="32" y2="5" stroke="var(--viol)" stroke-width="3" stroke-dasharray="7 5"/></svg>Engineering track against zone rules</dt>
       <dd>An import that breaks the layer contract. Track exists, no train runs on it.</dd>
       <dt><svg width="34" height="22"><line x1="17" y1="2" x2="17" y2="20" stroke="var(--station-line)" stroke-width="7"/><line x1="17" y1="0" x2="17" y2="22" stroke="var(--sheet)" stroke-width="3"/></svg>Linked station</dt>
-      <dd>A helper every line calls from the station above it. Drawn as a link so thirteen lines do not branch for one helper.</dd>
+      <dd>A helper every line calls from the station above it. Drawn as a link so ${LINES.length} lines do not branch for one helper.</dd>
       <dt>Service status (live lens)</dt>
       <dd><span class="status s-bad">Disruption</span> a stop failed on ${TH.bad * 100}% or more of its live calls.<br>
         <span class="status s-warn">Delays</span> route p95 of ${TH.warnP95} ms or more, or a stop failed on ${TH.warnErr * 100}% or more.<br>
@@ -853,8 +866,8 @@ function paneNotices() {
   out.push('<h3>Engineering track against zone rules</h3><div class="rows">' + F.violations.map(v => item(`data-st="${esc(v.src)}" data-viol="1"`, '<span class="tag viol">layer violation</span>',
     `${esc(short(v.src))} to ${esc(short(v.dst))}`, `An import at line ${v.line} that the contract forbids: services may not import adapters. No test request used it.`)).join('') + '</div>');
   out.push(`<h3>Unmapped track</h3><div class="rows">` + F.runtime_only.map(v => item(`data-st="${esc(moduleOf(v.src))}"`, '<span class="tag unm">runtime only</span>',
-    `${esc(fnName(v.src))} to ${esc(fnName(v.dst))}`, 'Traces saw this call. Static analysis has no edge, because the callee is picked from a dict by name.')).join('') + '</div>');
-  const sus = F.never_ran.filter(f => (byId.get(f.id) || {}).layer !== 'relay.bootstrap'), boot = F.never_ran.filter(f => !sus.includes(f));
+    `${esc(fnName(v.src))} to ${esc(fnName(v.dst))}`, `Traces saw this call. Static analysis has no edge, because ${esc(unmappedWhy(v.src)[1])}.`)).join('') + '</div>');
+  const sus = F.never_ran.filter(f => (byId.get(f.id) || {}).layer !== PKG + 'bootstrap'), boot = F.never_ran.filter(f => !sus.includes(f));
   out.push('<h3>Closed platforms</h3><div class="rows">' + sus.concat(boot).map(f => item(`data-st="${esc(moduleOf(f.id))}"`, '<span class="tag closed">never ran</span>',
     esc(short(f.id)), esc(closedReason(f)))).join('') + '</div>');
   out.push('<h3>Closed stations</h3><div class="rows">' + [...ST.values()].filter(s => s.closed).map(s => item(`data-st="${esc(s.id)}"`, '<span class="tag closed">no line stops</span>',

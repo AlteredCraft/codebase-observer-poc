@@ -147,9 +147,9 @@ def bundle(conn: sqlite3.Connection) -> dict[str, Any]:
 
     return {
         "meta": {
-            "package": "relay",
+            "package": next(n["id"] for n in data["nodes"] if n["kind"] == "package" and n["parent"] is None),
             "commit": next((p["commit_sha"] for p in data["producers"]), None),
-            "labels": "hand-written for the mocks" if labelled_by_hand else "observer label",
+            "labels": "observer label" if labelled_by_hand < len(nodes) / 2 else "hand-written for the mocks",
             "hand_written_labels": labelled_by_hand,
             "note": "Snapshot of graph.db written by mocks/export_data.py.",
         },

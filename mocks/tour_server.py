@@ -24,7 +24,7 @@ import argparse
 import json
 import sys
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -57,6 +57,23 @@ MAX_TURNS = 12
 MAX_STEPS = 16
 MAX_STEP_CHARS = 480
 RUNS_IN_MEMORY = 20
+
+MISREADINGS = """Parts of this dataset that are easy to misread:
+- In test traces, "errors" counts calls that raised an exception. The generated tests send many \
+requests that are meant to be rejected (404, 422), so write "raised", not "failed", and do not \
+present the number as a defect rate.
+- Live data covers route handlers and the functions instrumented by hand. A function with no live \
+numbers was not measured, which is different from not being called.
+- Services call Protocol ports, and at runtime the call lands in the adapter that implements the \
+port. The dataset joins the two (`via_port`): a port in the source and an adapter in the trace \
+are one call.
+- A function no test ran is either code nothing calls, or startup code the tests do not start. \
+These are different findings.
+- The order of calls in request_path is derived from call-site line numbers. It is the order in \
+the source, not a recorded order.
+- Counts come in two scopes. request_path and live_path count one route. describe and \
+dependencies count all routes together. The reader pane shows one-route numbers on a request \
+step and all-route numbers on a node or edge step, so quote the scope the step shows."""
 
 SYSTEM = """You are the guide inside Observer Atlas, an interactive map of one Python codebase. \
 A developer who did not write the code asks you a question, and you answer by building a short \
@@ -95,22 +112,7 @@ every id, count and line number from a tool result. Before a step says what a fu
 read its source with describe. add_step checks ids against the graph and returns an error for \
 anything the graph does not have, so correct the step and send it again.
 
-Parts of this dataset that are easy to misread:
-- In test traces, "errors" counts calls that raised an exception. The generated tests send many \
-requests that are meant to be rejected (404, 422), so write "raised", not "failed", and do not \
-present the number as a defect rate.
-- Live data covers route handlers and the functions instrumented by hand. A function with no live \
-numbers was not measured, which is different from not being called.
-- Services call Protocol ports, and at runtime the call lands in the adapter that implements the \
-port. The dataset joins the two (`via_port`): a port in the source and an adapter in the trace \
-are one call.
-- A function no test ran is either code nothing calls, or startup code the tests do not start. \
-These are different findings.
-- The order of calls in request_path is derived from call-site line numbers. It is the order in \
-the source, not a recorded order.
-- Counts come in two scopes. request_path and live_path count one route. describe and \
-dependencies count all routes together. The reader pane shows one-route numbers on a request \
-step and all-route numbers on a node or edge step, so quote the scope the step shows.
+""" + MISREADINGS + """
 
 ## Writing the tour
 
@@ -138,7 +140,7 @@ def _tool(name: str, description: str, properties: dict[str, Any], required: lis
 
 
 _NODE = {"node_id": {"type": "string", "description": "Fully qualified name of a node."}}
-_ROUTE = {"route": {"type": "string", "description": 'A route such as "POST /ingest/{source_id}".'}}
+_ROUTE = {"route": {"type": "string", "description": 'A route such as "POST /todos/{todo_id}/complete".'}}
 
 TOOLS = [
     _tool("overview", "Top-level packages with their summaries, the layer order (top first), the "
@@ -189,7 +191,6 @@ TOOLS = [
                       "description": "Further module ids to open so their functions are listed."}},
           ["text", "lens", "show"]),
 ]
-TOOLS_BY_NAME = {tool["name"]: tool for tool in TOOLS}
 
 
 class ToolError(Exception):
@@ -439,7 +440,27 @@ def _tour_ops(atlas: Atlas, state: dict[str, Any], run_id: str, name: str, args:
             [{"op": "add", "path": "/tour/steps/-", "value": step}])
 
 
-def _model_messages(run_input: RunAgentInput, state: dict[str, Any]) -> list[dict[str, Any]]:
+@dataclass(frozen=True)
+class Writer:
+    """One agent on the loop in run_agent: its instructions, its tools, and how a call to one of
+    its writing tools becomes a JSON Patch on the run's shared state. The tour agent below is
+    one; plotter_server.py defines another."""
+    system: str
+    tools: list[dict[str, Any]]
+    writing: frozenset[str]
+    ops: Callable[[Atlas, dict[str, Any], str, str, dict[str, Any]], tuple[Any, list[dict[str, Any]]]]
+    opening: Callable[[Atlas, dict[str, Any]], dict[str, Any]]
+    state_tag: str = "atlas_state"
+    lookup: Callable[[Atlas, str, dict[str, Any]], Any] = Atlas.lookup
+
+
+TOUR = Writer(
+    system=SYSTEM, tools=TOOLS, writing=frozenset({"start_tour", "add_step"}), ops=_tour_ops,
+    opening=lambda atlas, given: {"view": given.get("view"), "tour": given.get("tour")},
+)
+
+
+def _model_messages(run_input: RunAgentInput, state: dict[str, Any], tag: str) -> list[dict[str, Any]]:
     history = [{"role": m.role, "content": m.content} for m in run_input.messages
                if m.role in ("user", "assistant") and isinstance(m.content, str) and m.content.strip()]
     while history and history[0]["role"] != "user":
@@ -448,7 +469,7 @@ def _model_messages(run_input: RunAgentInput, state: dict[str, Any]) -> list[dic
         raise ModelError("The run has no question to answer.")
     history[-1] = {"role": "user", "content": [
         {"type": "text", "text": history[-1]["content"]},
-        {"type": "text", "text": f"<atlas_state>\n{json.dumps(state)}\n</atlas_state>"},
+        {"type": "text", "text": f"<{tag}>\n{json.dumps(state)}\n</{tag}>"},
     ]}
     return history
 
@@ -459,34 +480,35 @@ STOPPED = {
 }
 
 
-def run_agent(model: Model, db_path: Path, run_input: RunAgentInput) -> Iterator[BaseEvent]:
+def run_agent(model: Model, db_path: Path, run_input: RunAgentInput, writer: Writer = TOUR) -> Iterator[BaseEvent]:
     """One AG-UI run: the model's tool loop, reported as AG-UI events."""
     run_id = run_input.run_id
     given = run_input.state if isinstance(run_input.state, dict) else {}
-    state: dict[str, Any] = {"view": given.get("view"), "tour": given.get("tour")}
     yield RunStartedEvent(thread_id=run_input.thread_id, run_id=run_id)
+    atlas = Atlas.load(db_path)
+    state = writer.opening(atlas, given)
     yield StateSnapshotEvent(snapshot=state)
 
-    atlas = Atlas.load(db_path)
     if not atlas.nodes:
         yield RunErrorEvent(message="graph.db has no nodes. Build it with `uv run observer static` "
-                                    "and `uv run observer trace -- tests/relay`.")
+                                    "and `uv run observer trace -- tests/todo`.")
         return
 
     results: list[dict[str, Any]] = []
+    tools_by_name = {tool["name"]: tool for tool in writer.tools}
 
     def run_tool(call: ToolEnd) -> Iterator[BaseEvent]:
         nonlocal state
         ops: list[dict[str, Any]] = []
         failed = False
         try:
-            if call.name not in TOOLS_BY_NAME:
+            if call.name not in tools_by_name:
                 raise ToolError(f"no tool named {call.name!r}")
-            jsonschema.validate(call.input, TOOLS_BY_NAME[call.name]["input_schema"])
-            if call.name in ("start_tour", "add_step"):
-                result, ops = _tour_ops(atlas, state, run_id, call.name, call.input)
+            jsonschema.validate(call.input, tools_by_name[call.name]["input_schema"])
+            if call.name in writer.writing:
+                result, ops = writer.ops(atlas, state, run_id, call.name, call.input)
             else:
-                result = atlas.lookup(call.name, call.input)
+                result = writer.lookup(atlas, call.name, call.input)
             content = json.dumps(result, default=str)
         except jsonschema.ValidationError as error:
             content, failed = json.dumps({"INVALID_INPUT": error.message, "received": call.input}), True
@@ -500,7 +522,7 @@ def run_agent(model: Model, db_path: Path, run_input: RunAgentInput) -> Iterator
                         **({"is_error": True} if failed else {})})
 
     try:
-        messages = _model_messages(run_input, state)
+        messages = _model_messages(run_input, state, writer.state_tag)
         for _ in range(MAX_TURNS):
             results.clear()
             # A tool runs once the model has moved past its call. The last call of a turn waits
@@ -509,7 +531,7 @@ def run_agent(model: Model, db_path: Path, run_input: RunAgentInput) -> Iterator
             waiting: ToolEnd | None = None
             text_id: str | None = None
             end: TurnEnd | None = None
-            for chunk in model.turn(SYSTEM, TOOLS, messages):
+            for chunk in model.turn(writer.system, writer.tools, messages):
                 if isinstance(chunk, TurnEnd):
                     end = chunk
                     break
@@ -553,19 +575,20 @@ def run_agent(model: Model, db_path: Path, run_input: RunAgentInput) -> Iterator
         yield RunErrorEvent(message=str(error))
 
 
-def read_runs(runs_file: Path) -> list[dict[str, Any]]:
+def read_runs(runs_file: Path, prefix: str = RUNS_PREFIX) -> list[dict[str, Any]]:
     if not runs_file.exists():
         return []
-    return json.loads(runs_file.read_text().removeprefix(RUNS_PREFIX).rstrip().removesuffix(";"))
+    return json.loads(runs_file.read_text().removeprefix(prefix).rstrip().removesuffix(";"))
 
 
-def write_runs(runs_file: Path, runs: list[dict[str, Any]]) -> None:
+def write_runs(runs_file: Path, runs: list[dict[str, Any]], prefix: str = RUNS_PREFIX) -> None:
     lines = ",\n".join(json.dumps(run, separators=(",", ":")) for run in runs)
-    runs_file.write_text(f"{RUNS_PREFIX}[\n{lines}\n];\n")
+    runs_file.write_text(f"{prefix}[\n{lines}\n];\n")
 
 
-def create_app(model: Model | None = None, db_path: Path = REPO / "graph.db", runs_file: Path = RUNS_FILE) -> FastAPI:
-    app = FastAPI(title="Observer Atlas tour agent (mock)")
+def create_app(model: Model | None = None, db_path: Path = REPO / "graph.db", runs_file: Path = RUNS_FILE,
+               writer: Writer = TOUR, keep_path: str = "/tours", runs_prefix: str = RUNS_PREFIX) -> FastAPI:
+    app = FastAPI(title="Observer mock agent")
     model = model or ClaudeModel()
     finished: dict[str, dict[str, Any]] = {}
 
@@ -575,7 +598,7 @@ def create_app(model: Model | None = None, db_path: Path = REPO / "graph.db", ru
 
         def stream() -> Iterator[str]:
             events = []
-            for event in run_agent(model, db_path, run_input):
+            for event in run_agent(model, db_path, run_input, writer):
                 frame = encoder.encode(event)
                 events.append(json.loads(frame.removeprefix("data: ")))
                 yield frame
@@ -588,7 +611,7 @@ def create_app(model: Model | None = None, db_path: Path = REPO / "graph.db", ru
 
         return StreamingResponse(stream(), media_type=encoder.get_content_type())
 
-    @app.post("/tours")
+    @app.post(keep_path)
     def keep(body: dict[str, str]) -> dict[str, int]:
         run = finished.get(body.get("runId", ""))
         if run is None:
@@ -596,9 +619,13 @@ def create_app(model: Model | None = None, db_path: Path = REPO / "graph.db", ru
         atlas = Atlas.load(db_path)
         record = {**run, "commit": atlas.commit, "graph": atlas.stamp,
                   "savedAt": datetime.now(UTC).isoformat(timespec="seconds")}
-        runs = [saved for saved in read_runs(runs_file) if saved["runId"] != record["runId"]]
-        write_runs(runs_file, [*runs, record])
+        runs = [saved for saved in read_runs(runs_file, runs_prefix) if saved["runId"] != record["runId"]]
+        write_runs(runs_file, [*runs, record], runs_prefix)
         return {"saved": len(runs) + 1}
+
+    @app.get("/model")
+    def which() -> dict[str, str]:
+        return {"model": model.name}
 
     @app.get("/data.js")
     def data() -> Response:
@@ -617,7 +644,7 @@ def main() -> None:
     args = parser.parse_args()
     if not args.db.exists():
         sys.exit(f"{args.db} does not exist. Build it with `uv run observer static` and "
-                 "`uv run observer trace -- tests/relay`.")
+                 "`uv run observer trace -- tests/todo`.")
     print(f"Atlas with the tour agent: http://127.0.0.1:{args.port}/atlas.html")
     uvicorn.run(create_app(db_path=args.db), host="127.0.0.1", port=args.port, log_level="warning")
 

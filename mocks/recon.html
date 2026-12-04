@@ -215,7 +215,7 @@
     </aside>
     <div class="sheet" id="sheet" hidden></div>
   </div>
-  <footer class="note">Mock. Real data from relay @875c605. Summaries are hand-written stand-ins for LLM labels.</footer>
+  <footer class="note" id="mocknote">Mock. Real data from todo.</footer>
 </div>
 <script src="data.js"></script>
 <script>
@@ -239,7 +239,12 @@ const byLine = (a, b) => (a.line_start || 0) - (b.line_start || 0);
 const isCode = n => n.kind === 'function' || n.kind === 'class';
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const testRequests = Number((D.producers.find(p => p.source === 'synthetic')?.info.match(/requests=(\d+)/) || [])[1] || 0);
-$('#sha').textContent = `${D.meta.package} @${(D.meta.commit || '').slice(0, 7)}`;
+const DATASET = `${D.meta.package} @${(D.meta.commit || '').slice(0, 7)}`;
+$('#sha').textContent = DATASET;
+const byHand = D.meta.hand_written_labels;
+if (byHand != null) $('#mocknote').textContent = `Mock. Real data from ${DATASET}. ` + (byHand
+  ? `${byHand} of ${D.nodes.filter(n => n.title).length} summaries ${byHand === 1 ? 'is a hand-written stand-in for an LLM label' : 'are hand-written stand-ins for LLM labels'}.`
+  : 'Summaries are LLM labels.');
 
 const bases = new Map();
 for (const n of D.nodes) {
@@ -473,7 +478,7 @@ for (const v of D.findings.violations) { const r = roadBetween(v.src, v.dst);
     text: `${v.src} imports ${v.dst} at line ${v.line}. The contract "${v.contract}" forbids it: ${byId.get(v.src).layer} may not import ${byId.get(v.dst).layer}.` }); }
 for (const s of D.findings.runtime_only) { const B = bldOf.get(s.dst);
   CATALOG.push({ key: `unmapped:${s.src}>${s.dst}`, kind: 'unmapped', title: 'Call only the traces saw', pt: [B.cx, B.cy], base: baseOf(s.src), node: s.dst,
-    text: `${short(s.src)} called ${local(s.dst)} in the test traces, but static analysis found no such call. It is dispatched dynamically, so only a trace shows it.` }); }
+    text: `${short(s.src)} called ${local(s.dst)} in the test traces, but static analysis found no such call. No call site names the callee (it is looked up or passed as a value), so only a trace shows it.` }); }
 for (const n of D.nodes) {
   if (!isCode(n) || !bldOf.has(n.id)) continue;
   const f = flagsOf(n.id), nr = neverRan.get(n.id), live = n.stats.live?.['*'], B = bldOf.get(n.id), base = { pt: [B.cx, B.cy], base: B.base.id, node: n.id };
@@ -487,7 +492,8 @@ for (const n of D.nodes) {
 const KIND_HINT = { violation: 'An import the contract forbids, somewhere under the shroud.', unmapped: 'A call only the traces saw.', derelict: 'Code that never ran and nothing reaches.', idle: 'Start-up code no test runs.', hazard: 'A function that fails often in live traffic.' };
 
 /* ================= run state, shroud, persistence ================= */
-const KEY = 'observer-recon-run-v1';
+// A saved run holds map coordinates and node ids, so it only fits the snapshot it was made on.
+const KEY = 'observer-recon-run-v1:' + DATASET.replace(' ', '');
 const SG = 30, SCW = Math.ceil(W / SG), SCH = Math.ceil(H / SG), SS = 6;
 let grid, cells, S;
 const shc = document.createElement('canvas'); shc.width = Math.ceil(W / SS); shc.height = Math.ceil(H / SS);
@@ -1012,7 +1018,7 @@ function openSheet(kind) {
       <dt><i style="background:${C.dirt}"></i>Dirt track</dt><dd>An import no test call crossed, usually for types or constants.</dd>
       <dt><i style="background:${C.port}"></i>Conduit</dt><dd>A call at run time with no import behind it: a service calling an adapter through a Protocol port, or a handler calling a service it was handed. This is dependency inversion; the sign names the port.</dd>
       <dt><i style="background:repeating-linear-gradient(90deg, ${C.breach} 0 5px, #3a0e0a 5px 9px)"></i>Red striped road</dt><dd>An import the contract forbids. It exists, so the rover can drive it.</dd>
-      <dt><i style="background:${C.unmapped}"></i>Dashed link inside a base</dt><dd>A call the traces saw but static analysis did not (dynamic dispatch).</dd>
+      <dt><i style="background:${C.unmapped}"></i>Dashed link inside a base</dt><dd>A call the traces saw but static analysis did not, because the callee is looked up or passed as a value.</dd>
       <dt><i style="background:${C.hazard}"></i>Beacon</dt><dd>A function that failed at least a quarter of its live calls.</dd>
       <dt>Signpost</dt><dd>At each gate: arrows right name what this base depends on, arrows left name who depends on it. Click one to send the rover.</dd>
       <dt>Shroud</dt><dd>What you have not surveyed. The rover lifts it as it drives, and it stays lifted.</dd>

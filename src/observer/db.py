@@ -1,7 +1,7 @@
 """The code graph dataset: one SQLite file that every producer writes a layer
 into and every consumer (UI, MCP server, CLI checks) reads.
 
-Node ids are fully qualified Python names (``relay.services.ingest.IngestService.ingest``),
+Node ids are fully qualified Python names (``todo.services.todos.TodoService.complete``),
 the same string OpenTelemetry carries as ``code.function.name`` and that
 ``module + "." + code.co_qualname`` gives at runtime, so static edges, test
 traces and live spans all join on it.

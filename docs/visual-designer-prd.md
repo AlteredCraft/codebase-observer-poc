@@ -23,6 +23,14 @@ and later the built code is checked against it with the same graph.
 Running example, on the sample app `relay`: "Add a dead-letter queue for
 deliveries that exhaust their retries, with a route to list and requeue them."
 
+**Note, added later on 2026-11-29:** the sample app `relay` (a webhook relay)
+has since been replaced by `todo` (a todo app). The running example, the
+node ids in the state example and the evidence in this document refer to
+`relay` as it was at commit `bad588d`. A prototype built now needs an
+equivalent request on `todo`, for example "let me snooze a reminder until
+tomorrow, with a route to list snoozed todos". That request has not been
+tried against the constraints listed below.
+
 ## Why this, why here
 
 - The repository already produces the three things a design preview needs: a

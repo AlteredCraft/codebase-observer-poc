@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Observer Plotter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow+Semi+Condensed:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --mat: #22403a; --mat-line: rgba(255, 255, 255, .05); --mat-ink: #e3ece7; --mat-dim: #a3b8b0;
+  --paper: #fbfbf7; --paper-2: #f1f2ec; --rule: #cdd2ca;
+  --ink: #17233a; --ink-2: #44506a;
+  --pencil: #575e68; --pencil-2: #868d96;
+  --tests: #1f5ad6; --live: #0a7c5a; --red: #c9283a; --hi: #ffe566;
+  --f-ink: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  --f-title: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --f-pencil: 'Newsreader', Georgia, serif;
+  --f-code: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; color: var(--ink); font: 400 15px/1.4 var(--f-ink);
+  background-color: var(--mat);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, .07) 1px, transparent 1px),
+    linear-gradient(var(--mat-line) 1px, transparent 1px), linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  background-attachment: fixed;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+:focus-visible { outline: 2px solid var(--tests); outline-offset: 2px; }
+.desk :focus-visible { outline-color: var(--hi); }
+
+/* ---------- desk ---------- */
+.desk { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100%; }
+.rail { position: sticky; top: 0; align-self: start; height: 100vh; display: flex; flex-direction: column; padding: 26px 0 20px 22px; color: var(--mat-ink); }
+.mark { font: 600 25px/1 var(--f-title); letter-spacing: .01em; margin: 0; }
+.mark-sub { margin: 6px 0 0; color: var(--mat-dim); font-size: 14px; }
+.rail h2 { font: 500 14px/1 var(--f-ink); color: var(--mat-dim); margin: 30px 0 8px; }
+#index { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1 1 auto; min-height: 60px; }
+#index button { display: grid; grid-template-columns: 26px minmax(0, 1fr); width: 100%; padding: 8px 12px 9px 8px; border-radius: 3px 0 0 3px; }
+#index .no { font: 500 15px/1.3 var(--f-ink); color: var(--mat-dim); font-variant-numeric: tabular-nums; }
+#index b { font: 500 16px/1.25 var(--f-ink); display: block; }
+#index small { display: block; color: var(--mat-dim); font-size: 13px; line-height: 1.3; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#index button:hover { background: rgba(255, 255, 255, .07); }
+#index button[aria-current="true"] { background: var(--paper); color: var(--ink); }
+#index button[aria-current="true"] .no, #index button[aria-current="true"] small { color: var(--ink-2); }
+.pens { margin: 18px 22px 0 0; padding: 14px 0 0; border-top: 1px solid rgba(255, 255, 255, .16); font-size: 13.5px; color: var(--mat-dim); }
+.pens p { margin: 0 0 7px; display: grid; grid-template-columns: 30px 1fr; align-items: center; }
+.pens i { height: 0; width: 20px; border-top: 2.5px solid; }
+.pens .p-ink { border-color: #f4f6f1; } .pens .p-tests { border-color: #7ea6ff; } .pens .p-live { border-color: #4fd3aa; }
+.pens .p-red { border-color: #ff7b89; } .pens .p-pencil { border-color: #a9b0b8; border-top-style: dotted; }
+.pens .p-hi { border-top: 8px solid var(--hi); }
+
+.bench { padding: 26px 30px 150px 0; min-width: 0; }
+#sheet { position: relative; max-width: 1240px; background: var(--paper); padding: 46px 54px 34px; container: sheet / inline-size;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 22px 44px -20px rgba(0, 0, 0, .6); }
+#sheet::before { content: ''; position: absolute; inset: 14px; border: 1.5px solid var(--ink); pointer-events: none; }
+.sh-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 30px; align-items: start; padding-bottom: 22px; border-bottom: 1.5px solid var(--ink); margin-bottom: 30px; }
+.sh-title { font: 600 clamp(34px, 5cqw, 54px)/1 var(--f-title); margin: 0; letter-spacing: -.005em; text-wrap: balance; }
+.sh-lede { font: italic 400 21px/1.4 var(--f-pencil); color: var(--pencil); margin: 12px 0 0; max-width: 60ch; text-wrap: pretty; }
+.sh-no { text-align: right; font: 500 15px/1.3 var(--f-ink); color: var(--ink-2); white-space: nowrap; }
+.sh-no b { font: 600 34px/1 var(--f-title); color: var(--ink); margin-left: 4px; }
+
+.pieces { display: grid; grid-template-columns: minmax(0, 1fr); gap: 38px 40px; align-items: start; }
+.piece { grid-column: 1 / -1; min-width: 0; }
+@container sheet (min-width: 900px) { .pieces { grid-template-columns: repeat(12, minmax(0, 1fr)); } .piece.wide { grid-column: span 8; } .piece.half { grid-column: span 6; } .piece.narrow { grid-column: span 4; } }
+
+/* ---------- pencil: the agent's own words ---------- */
+.piece, .note, .beat { font: 400 16.5px/1.5 var(--f-pencil); color: var(--pencil); }
+.piece > :first-child { margin-top: 0; } .piece > :last-child { margin-bottom: 0; }
+.piece > .fig + *, .piece > .sketch + * { margin-top: 16px; } .piece > * + .fig, .piece > * + .sketch { margin-top: 14px; }
+.piece h3 { font: 600 22px/1.2 var(--f-pencil); color: #3b424c; margin: 0 0 8px; }
+.piece h4 { font: 600 17px/1.25 var(--f-pencil); color: #3b424c; margin: 16px 0 4px; }
+.piece p, .piece ul, .piece ol, .piece blockquote { margin: 0 0 12px; max-width: 64ch; text-wrap: pretty; }
+.piece ul, .piece ol { padding-left: 1.2em; } .piece li { margin-bottom: 5px; }
+.piece code { font: 400 .82em var(--f-code); color: #3b424c; background: var(--paper-2); padding: 1px 4px; }
+.piece small { font-size: .86em; color: var(--pencil-2); }
+.piece blockquote { border-left: 2px dotted var(--pencil-2); padding-left: 14px; font-style: italic; }
+.piece hr { border: 0; border-top: 1px dotted var(--pencil-2); margin: 16px 0; }
+.piece table { border-collapse: collapse; margin: 0 0 12px; font-size: 15.5px; }
+.piece th, .piece td { text-align: left; padding: 5px 16px 5px 0; border-bottom: 1px dotted var(--pencil-2); vertical-align: top; }
+.piece th { font-weight: 600; color: #3b424c; }
+.piece .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 30px; }
+.piece details > summary { cursor: pointer; }
+.typed { text-decoration: underline dotted var(--pencil-2); text-underline-offset: 3px; cursor: help; }
+.sketch { margin: 0; }
+.sketch svg { display: block; max-width: 100%; height: auto; color: var(--pencil); font-family: var(--f-pencil); }
+.sketch svg text { fill: var(--pencil); stroke: none; }
+.sketch figcaption, .fig-cap { font: 400 13.5px/1.35 var(--f-ink); color: var(--ink-2); }
+.sketch figcaption { margin-top: 6px; color: var(--pencil-2); }
+
+o-ask { display: inline-block; margin: 0 8px 8px 0; padding: 6px 12px 7px; border: 1px dashed var(--pencil-2); font: italic 400 16px/1.3 var(--f-pencil); color: #3b424c; cursor: pointer; }
+o-ask:hover { border-style: solid; border-color: var(--ink); color: var(--ink); background: var(--paper-2); }
+o-ask[aria-disabled="true"] { cursor: default; opacity: .65; }
+
+/* ---------- ink: marks bound to the graph ---------- */
+o-ref { font: 600 .94em/1 var(--f-ink); color: var(--ink); cursor: pointer; white-space: nowrap; border-bottom: 1px solid var(--ink); padding: 0 1px; font-style: normal; }
+.verb { font-size: .86em; letter-spacing: .02em; }
+o-ref:hover { background: var(--paper-2); }
+.lit:is(o-ref, .plate-mark, .li-name), .lit > .pr-main .pr-name b, .lit.fan-item .li-name { background: linear-gradient(100deg, transparent 0 3px, var(--hi) 3px calc(100% - 3px), transparent calc(100% - 3px)); }
+.num { font: 600 .96em/1 var(--f-ink); font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; border-bottom: 2px solid var(--ink); padding: 0 1px; cursor: help; font-style: normal; }
+.num.pen-tests { border-color: var(--tests); } .num.pen-live { border-color: var(--live); }
+.num.raised { color: var(--red); }
+.void { font: 500 .9em var(--f-ink); color: var(--red); border-bottom: 1px dashed var(--red); cursor: help; }
+
+.fig { display: block; position: relative; font: 400 15px/1.35 var(--f-ink); color: var(--ink); container: fig / inline-size; }
+.fig-cap { display: flex; gap: 9px; align-items: baseline; padding-top: 7px; border-top: 1.5px solid var(--ink); margin-bottom: 14px; }
+.fig-cap .swatch { flex: none; width: 18px; height: 0; border-top: 2.5px solid var(--ink); transform: translateY(-4px); }
+.swatch.pen-tests { border-color: var(--tests); } .swatch.pen-live { border-color: var(--live); } .swatch.pen-red { border-color: var(--red); }
+.fig > svg.over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.fig-foot { margin-top: 10px; font-size: 13.5px; color: var(--ink-2); }
+.fig-foot button, .linkish { border-bottom: 1px solid currentColor; color: var(--ink); font-weight: 500; }
+.fig.has-notes.sided { display: grid; grid-template-columns: minmax(0, 1fr) 216px; column-gap: 30px; }
+.fig.has-notes.sided > .fig-cap, .fig.has-notes.sided > .fig-foot { grid-column: 1 / -1; }
+.fig-margin { position: relative; }
+.note { font-size: 15px; line-height: 1.38; font-style: italic; margin: 0; }
+.fig.sided .note { position: absolute; left: 0; right: 0; }
+.fig.sided .note.under, :is(o-path, o-source):not(.sided) > .fig-margin { display: none; }
+.piece .note.under { margin: 0; padding: 0 8px 9px 0; white-space: normal; max-width: 70ch; }
+.pr-under .note { grid-column: 3 / -1; }
+.pr-under .pr-lanes { height: auto; }
+.fig.sided .pr-under { display: none; }
+.piece .code .note.under { padding: 1px 8px 7px 3.6em; }
+.fig:not(.sided) .fig-margin { margin-top: 14px; border-top: 1px dotted var(--pencil-2); padding-top: 10px; }
+.fig:not(.sided) .note { margin-bottom: 9px; }
+.note-at { font: 600 13.5px var(--f-ink); color: var(--ink); font-style: normal; margin-right: 7px; }
+.fig.sided .note-at { display: none; }
+.leader { fill: none; stroke: var(--pencil-2); stroke-width: 1; }
+.leader-dot { fill: var(--pencil); }
+
+/* request path */
+.pr-head, .pr-main, .pr-under { display: grid; grid-template-columns: 26px minmax(170px, 40%) minmax(0, 1fr) auto; column-gap: 12px; align-items: center; width: 100%; }
+.pr-head { font-size: 13.5px; color: var(--ink-2); height: 26px; }
+.pr-lanes { position: relative; height: 32px; align-self: stretch; background-image: linear-gradient(to right, transparent calc(50% - .5px), var(--rule) calc(50% - .5px), var(--rule) calc(50% + .5px), transparent calc(50% + .5px)); background-size: calc(100% / var(--k)) 100%; }
+.pr-head .pr-lanes { background: none; height: auto; }
+.pr-head .pr-lanes span { position: absolute; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; max-width: calc(200% / var(--k) - 4px); overflow: hidden; text-overflow: ellipsis; }
+@container fig (max-width: 620px) { .pr-head { height: 40px; } .pr-head .pr-lanes span:nth-child(odd) { top: 22%; } .pr-head .pr-lanes span:nth-child(even) { top: 78%; } }
+.pr { border-top: 1px solid var(--paper-2); }
+.pr-main { cursor: pointer; min-height: 32px; }
+.pr-main:hover, .pr.open > .pr-main { background: var(--paper-2); }
+.pr-no { font: 500 14px var(--f-ink); color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+.pr-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 0; }
+.pr-name b { font-weight: 600; padding: 0 2px; }
+.pr-name small { color: var(--ink-2); font-size: 13.5px; margin-left: 6px; }
+.pr-nums { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 500; color: var(--tests); padding-right: 4px; }
+.pr-nums .raised { color: var(--red); margin-left: 8px; }
+.arr { position: absolute; top: 50%; height: 0; border-top: var(--w, 2px) solid var(--tests); transform: translateY(-50%); }
+.arr::before { content: ''; position: absolute; top: calc(var(--w, 2px) / -2); width: 7px; height: 7px; border-radius: 50%; background: var(--tests); transform: translate(-50%, -50%); }
+.arr::after { content: ''; position: absolute; top: calc(var(--w, 2px) / -2); border: 5px solid transparent; transform: translateY(-50%); }
+.arr.r::before { left: 0; } .arr.r::after { right: -1px; border-left: 8px solid var(--tests); border-right: 0; }
+.arr.l::before { left: 100%; } .arr.l::after { left: -1px; border-right: 8px solid var(--tests); border-left: 0; }
+.arr.dyn { border-top-style: dashed; }
+.arr.self { width: 20px; height: 14px; border: var(--w, 2px) solid var(--tests); border-left: 0; border-radius: 0 8px 8px 0; }
+.arr.self::before { left: 0; top: calc(var(--w, 2px) / -2); }
+.arr.self::after { left: -2px; top: auto; bottom: calc(var(--w, 2px) / -2); transform: translateY(50%); border-right: 8px solid var(--tests); border-left: 0; }
+.port { position: absolute; top: 50%; width: 9px; height: 9px; background: var(--paper); border: 1.5px solid var(--ink); transform: translate(-50%, -50%) rotate(45deg); }
+.pr-detail { padding: 6px 0 16px 38px; display: grid; gap: 10px; }
+.fact { margin: 0; font-size: 14.5px; color: var(--ink-2); }
+
+/* source */
+.code { font: 400 12.5px/1.62 var(--f-code); color: var(--ink); overflow-x: auto; }
+.ln { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); white-space: pre; }
+.ln .no { color: var(--pencil-2); text-align: right; padding-right: 1.1em; user-select: none; }
+.ln.marked { background: #e9eef9; box-shadow: inset 3px 0 0 var(--ink); }
+.t-k { color: #3c4f8a; font-weight: 500; } .t-s { color: #1e6a55; } .t-c { color: var(--pencil-2); font-style: italic; } .t-d { font-weight: 500; }
+
+/* layer stack */
+.stack { display: grid; gap: 40px; }
+o-stack > svg.over { z-index: 1; }
+o-stack .plate { position: relative; z-index: 2; }
+.band-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 26px; }
+.band { border: 1.5px solid var(--ink); padding: 8px 12px 12px; min-width: 0; }
+.band.outside { border-style: dashed; border-color: var(--ink-2); }
+.band > header { font: 600 17px/1.2 var(--f-title); letter-spacing: .01em; margin-bottom: 9px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.band > header small { font: 400 13.5px var(--f-ink); color: var(--ink-2); }
+.plates { display: flex; flex-wrap: wrap; gap: 8px; }
+.plate { border: 1px solid var(--ink-2); padding: 4px 9px 5px; background: var(--paper); font-size: 14.5px; line-height: 1.25; max-width: 100%; }
+.plate b { font-weight: 500; display: block; }
+.plate small { color: var(--ink-2); font-size: 12.5px; display: block; }
+.plate:hover { background: var(--paper-2); }
+.dimmed .plate:not(.marked) { border-color: var(--rule); color: var(--ink-2); }
+.plate.marked { border: 2px solid var(--ink); padding: 3px 8px 4px; } .plate.marked b { font-weight: 600; }
+.plate.lit, .band.lit > header span, .lit.fan-core { background: var(--hi); }
+.plate-mark { display: block; font: 600 13.5px var(--f-ink); margin-top: 2px; }
+.more { align-self: center; font-size: 13.5px; color: var(--ink-2); }
+.wire { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.wire.tests { stroke: var(--tests); } .wire.violation { stroke: var(--red); stroke-width: 2.5; } .wire.implements { stroke-dasharray: 2 4; }
+.wire-label { font: 500 13px var(--f-ink); fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
+.wire-label.tests { fill: var(--tests); } .wire-label.violation { fill: var(--red); font-weight: 600; }
+
+/* fan */
+.fan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, auto) minmax(0, 1fr); column-gap: clamp(36px, 9cqw, 96px); align-items: center; }
+.fan-side { display: grid; gap: 5px; align-content: center; }
+.fan-side.in { justify-items: end; text-align: right; }
+.fan-side h5 { font: 400 13.5px var(--f-ink); color: var(--ink-2); margin: 0 0 3px; }
+.fan-item { cursor: pointer; padding: 2px 4px; max-width: 100%; display: grid; }
+.fan-side.in .fan-item { justify-items: end; }
+.fan-item small { color: var(--ink-2); font-size: 13px; padding: 0 2px; }
+.fan-item .n { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fan-item .raised { color: var(--red); font-size: 13px; margin-left: 4px; white-space: nowrap; }
+.fan-item > span { white-space: nowrap; }
+.li-name { font-weight: 500; padding: 0 2px; }
+.fan-core { border: 2px solid var(--ink); padding: 9px 13px 10px; text-align: center; font: 600 17px/1.2 var(--f-ink); cursor: pointer; }
+.fan-core small { display: block; font: 400 13px var(--f-ink); color: var(--ink-2); margin-top: 2px; }
+@container fig (max-width: 560px) { .fan { grid-template-columns: minmax(0, 1fr); row-gap: 30px; justify-items: start; } .fan-side.in, .fan-side.in .fan-item { justify-items: start; text-align: left; } .fan-item > span { white-space: normal; } .fan-side { padding-left: 16px; } }
+.fan-routes { margin: 14px 0 0; font-size: 14px; color: var(--ink-2); line-height: 1.9; }
+.link { fill: none; stroke: var(--ink); opacity: .75; } .link.tests { stroke: var(--tests); } .link.live { stroke: var(--live); }
+.pen-tests-ink { color: var(--tests); } .pen-live-ink { color: var(--live); }
+
+/* ledger and bars */
+.ledger { width: 100%; border-collapse: collapse; font-size: 15px; }
+.ledger td { padding: 6px 12px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: baseline; }
+.ledger td:last-child { padding-right: 0; color: var(--ink-2); font-size: 13.5px; }
+.ledger tr.group td { border-bottom: 1.5px solid var(--ink); font-weight: 600; padding-top: 14px; }
+.ledger .code { margin: 6px 0 4px; }
+.to { color: var(--ink-2); margin: 0 5px; }
+.to.violation { color: var(--red); font-weight: 600; }
+.bars { display: grid; grid-template-columns: max-content minmax(60px, 1fr) max-content; gap: 7px 12px; align-items: center; }
+.bar-track { height: 10px; position: relative; }
+.bars > o-ref { justify-self: start; }
+.bar { position: absolute; inset: 0 auto 0 0; background: var(--tests); min-width: 2px; }
+.bar.live { background: var(--live); } .bar.soft { opacity: .28; } .bar.red { background: var(--red); min-width: 0; }
+.bar-val { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-val small { font-weight: 400; color: var(--ink-2); }
+
+/* steps */
+.beats { list-style: none; margin: 0; padding: 0; counter-reset: beat; }
+.beat { display: grid; grid-template-columns: 30px minmax(0, 1fr); padding: 9px 8px 10px 0; border-top: 1px dotted var(--pencil-2); cursor: pointer; }
+.beat::before { counter-increment: beat; content: counter(beat); font: 600 15px/1.5 var(--f-ink); color: var(--pencil-2); }
+.beat.on { color: #2f353d; box-shadow: inset 3px 0 0 var(--hi); background: #fffbe0; padding-left: 10px; }
+.beat.on::before { color: var(--ink); }
+
+/* title block */
+.tb { margin-top: 44px; }
+.tb-note { font: italic 400 17px/1.45 var(--f-pencil); color: var(--pencil); margin: 0 0 14px; max-width: 70ch; }
+.tb-note.err { color: var(--red); font-style: normal; }
+.tb-grid { display: grid; grid-template-columns: minmax(0, 2.2fr) repeat(3, minmax(0, 1.2fr)) auto; border: 1.5px solid var(--ink); margin: 0; }
+.tb-grid > div { padding: 8px 12px 10px; border-left: 1px solid var(--ink); min-width: 0; }
+.tb-grid > div:first-child { border-left: 0; }
+.tb-grid dt { font-size: 13px; color: var(--ink-2); }
+.tb-grid dd { margin: 2px 0 0; font-weight: 500; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.tb-grid dd.q { font: italic 400 16.5px/1.35 var(--f-pencil); color: var(--pencil); }
+.tb-act { display: flex; align-items: center; }
+.btn { background: var(--ink); color: var(--paper); font: 600 15.5px var(--f-ink); padding: 9px 16px 10px; white-space: nowrap; }
+.btn:hover { background: #0d1626; } .btn:disabled { opacity: .45; cursor: default; }
+.btn.quiet { background: none; color: var(--ink); border: 1.5px solid var(--ink); padding: 7px 14px 8px; }
+@container sheet (max-width: 820px) { .tb-grid { grid-template-columns: 1fr 1fr; } .tb-grid > div { border-left: 0; border-top: 1px solid var(--ink); } .tb-grid > div:first-child { grid-column: 1 / -1; border-top: 0; } }
+.tb-log { margin-top: 10px; font-size: 13.5px; color: var(--ink-2); }
+.tb-log summary { cursor: pointer; }
+.tb-log ol { margin: 8px 0 0; padding-left: 1.6em; font: 400 12.5px/1.7 var(--f-code); }
+.tb-log .refused { color: var(--red); }
+
+/* a piece while it is being written, and while it is being inked */
+.ghost { border: 1px dashed var(--pencil-2); padding: 12px 14px; color: var(--pencil-2); font: italic 400 15.5px/1.45 var(--f-pencil); min-height: 76px; overflow: hidden; }
+.ghost b { font: 500 13.5px var(--f-ink); font-style: normal; color: var(--pencil); display: block; margin-bottom: 4px; }
+.ghost.refused { border-color: var(--red); color: var(--red); text-decoration: line-through; }
+.ghost.refused b { text-decoration: none; display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .ghost:not(.refused) b::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pencil); margin-left: 7px; animation: pen 1s infinite alternate; }
+  @keyframes pen { to { opacity: .15; transform: translateX(8px); } }
+  .fresh { animation: settle .5s both; }
+  @keyframes settle { from { opacity: 0; } }
+  .fresh .arr:not(.self) { animation: rule .5s cubic-bezier(.3, 0, .2, 1) both; animation-delay: calc(var(--i) * 55ms + 120ms); }
+  .fresh .arr.r { transform-origin: left; } .fresh .arr.l { transform-origin: right; }
+  @keyframes rule { from { transform: translateY(-50%) scaleX(0); } }
+  .fresh .bar { animation: grow .6s cubic-bezier(.3, 0, .2, 1) both; transform-origin: left; animation-delay: calc(var(--i) * 40ms + 120ms); }
+  @keyframes grow { from { transform: scaleX(0); } }
+  .fresh .wire, .fresh .link, .fresh .leader { stroke-dasharray: var(--len) var(--len); animation: plot .8s ease-out both; animation-delay: 150ms; }
+  .fresh .wire.implements { animation: none; stroke-dasharray: 2 4; }
+  @keyframes plot { from { stroke-dashoffset: var(--len); } }
+}
+
+/* node card and tooltip */
+#card { position: absolute; z-index: 30; width: 340px; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 6px 6px 0 rgba(23, 35, 58, .18); padding: 14px 16px 16px; font: 400 15px/1.4 var(--f-ink); }
+#card h3 { font: 600 21px/1.15 var(--f-title); margin: 0 0 2px; overflow-wrap: anywhere; }
+#card .kind { color: var(--ink-2); font-size: 13.5px; margin: 0 0 8px; overflow-wrap: anywhere; }
+#card .sum { font: 400 15.5px/1.42 var(--f-pencil); color: var(--pencil); margin: 0 0 10px; }
+#card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0 0 12px; font-size: 14.5px; }
+#card dt { color: var(--ink-2); } #card dd { margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+#card .qs { display: grid; gap: 6px; border-top: 1px solid var(--rule); padding-top: 10px; }
+#card .qs button { font: italic 400 15.5px/1.3 var(--f-pencil); color: #3b424c; padding: 5px 9px 6px; border: 1px dashed var(--pencil-2); }
+#card .qs button:hover:not(:disabled) { border-style: solid; border-color: var(--ink); background: var(--paper-2); }
+#card .qs button:disabled { opacity: .6; cursor: default; }
+#card .x { position: absolute; top: 6px; right: 8px; font-size: 22px; line-height: 1; color: var(--ink-2); padding: 2px 6px; }
+#tip { position: absolute; z-index: 40; max-width: 300px; background: var(--ink); color: var(--paper); font: 400 13.5px/1.35 var(--f-ink); padding: 7px 10px 8px; pointer-events: none; }
+
+/* ask tray */
+.tray { position: fixed; z-index: 20; bottom: 18px; left: 248px; right: 30px; max-width: 1240px; pointer-events: none; }
+.tray-in { pointer-events: auto; max-width: 780px; margin: 0 auto; background: var(--paper); border: 1.5px solid var(--ink); box-shadow: 0 14px 34px -10px rgba(0, 0, 0, .65); padding: 10px 10px 10px 16px; }
+#status { font-size: 14px; color: var(--ink-2); margin: 0 0 6px; display: flex; gap: 10px; align-items: baseline; }
+#status:empty { display: none; }
+#status .err { color: var(--red); }
+#status .about { background: var(--hi); padding: 0 5px; font-weight: 500; color: var(--ink); }
+#ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+#ask textarea { font: 400 18px/1.35 var(--f-pencil); color: var(--ink); border: 0; background: none; resize: none; padding: 6px 0; outline: none; min-height: 36px; max-height: 120px; width: 100%; }
+#ask textarea::placeholder { color: var(--pencil-2); font-style: italic; }
+.tray-in:focus-within { outline: 2px solid var(--hi); outline-offset: 2px; }
+
+@media (max-width: 860px) {
+  .desk { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; height: auto; padding: 16px 14px 4px; }
+  .rail h2 { margin-top: 14px; } #index { display: flex; gap: 4px; overflow-x: auto; } #index li { flex: none; max-width: 200px; } #index button { border-radius: 3px; }
+  .pens { display: none; }
+  .bench { padding: 10px 8px 170px; } #sheet { padding: 30px 24px 26px; } #sheet::before { inset: 8px; }
+  .tray { left: 8px; right: 8px; bottom: 8px; }
+  .sh-head { grid-template-columns: 1fr; } .sh-no { text-align: left; margin-top: 10px; } .sh-no b { font-size: 22px; }
+  .pr-head, .pr-main, .pr-under { grid-template-columns: 20px minmax(90px, 30%) minmax(0, 1fr) auto; column-gap: 8px; }
+  .fan { column-gap: 28px; } #card { width: min(340px, calc(100vw - 24px)); }
+}
+</style>
+</head>
+<body>
+<div class="desk">
+  <aside class="rail">
+    <p class="mark">Observer Plotter</p>
+    <p class="mark-sub" id="dataset"></p>
+    <h2>Sheets</h2>
+    <ol id="index"></ol>
+    <div class="pens" aria-label="How to read a sheet">
+      <p><i class="p-ink"></i>Read from the source</p>
+      <p><i class="p-tests"></i>Recorded while tests ran</p>
+      <p><i class="p-live"></i>Measured in live traffic</p>
+      <p><i class="p-red"></i>Breaks a rule, or raised</p>
+      <p><i class="p-pencil"></i>The agent's own words</p>
+      <p><i class="p-hi"></i>The same node elsewhere</p>
+    </div>
+  </aside>
+  <main class="bench"><article id="sheet"></article></main>
+</div>
+<div class="tray"><div class="tray-in">
+  <p id="status" aria-live="polite"></p>
+  <form id="ask">
+    <textarea id="ask-in" rows="1" aria-label="Ask about the codebase"></textarea>
+    <button class="btn" type="submit">Draw sheet</button>
+  </form>
+</div></div>
+<div id="card" hidden></div>
+<div id="tip" hidden></div>
+
+<script src="data.js"></script>
+<script src="plotter_runs.js"></script>
+<script>
+'use strict';
+/* ---------- the graph ---------- */
+const D = window.OBSERVER_DATA;
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const csv = v => (v || '').split(',').map(s => s.trim()).filter(Boolean);
+const NS = 'http://www.w3.org/2000/svg';
+const sv = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const nf = new Intl.NumberFormat('en-US');
+const ms = v => (v < 10 ? v.toFixed(1) : nf.format(Math.round(v))) + ' ms';
+const plural = (n, one, many = one + 's') => `${nf.format(n)} ${n === 1 ? one : many}`;
+
+const byId = new Map(D.nodes.map(n => [n.id, n]));
+const CALL_KINDS = new Set(['call', 'route', 'framework']);
+const CALLS = D.edges.filter(e => CALL_KINDS.has(e.kind));
+const routeEdge = new Map(D.edges.filter(e => e.kind === 'route').map(e => [e.src, e]));
+const inside = (outer, id) => id === outer || id.startsWith(outer + '.') || (outer === 'routes' && id.startsWith('route:'));
+const moduleOf = id => { let n = byId.get(id); while (n && (n.kind === 'function' || n.kind === 'class')) n = byId.get(n.parent); return n && n.kind === 'module' ? n.id : null; };
+const layerOf = id => id.startsWith('route:') ? 'http' : (byId.get(id)?.layer ?? 'outside');
+const layerName = l => l === 'http' ? 'HTTP' : l.split('.').pop();
+function short(id) {
+  const n = byId.get(id); if (!n) return id.split('.').slice(-2).join('.');
+  if (n.kind === 'route') return n.name;
+  const p = byId.get(n.parent);
+  return n.kind === 'function' && p?.kind === 'class' ? p.name + '.' + n.name : n.name;
+}
+const routeLabel = r => { const [verb, ...rest] = r.split(' '); return `<span class="verb">${esc(verb)}</span> ${esc(rest.join(' '))}`; };
+const nameHtml = id => byId.get(id)?.kind === 'route' ? routeLabel(byId.get(id).name) : esc(short(id));
+
+const SRC = { tests: 'synthetic', live: 'live' };
+const FIELD = { calls: 'calls', raised: 'errors', p95: 'p95_ms' };
+const PEN_WORDS = { static: 'read from the source', tests: 'recorded while the tests ran', live: 'measured in live traffic' };
+const producer = pen => D.producers.find(p => p.source === (SRC[pen] || 'static'));
+/* The numbers one node has in one layer of the dataset. A route's numbers sit on the edge to its handler. */
+function cell(id, pen, route) {
+  if (id.startsWith('route:')) {
+    const own = id.slice(6); if (route && route !== own) return null;
+    const c = routeEdge.get(id)?.[SRC[pen]]?.[own];
+    return c ? { calls: c.count, errors: c.errors, p95_ms: c.p95_ms } : null;
+  }
+  return byId.get(id)?.stats?.[SRC[pen]]?.[route || '*'] ?? null;
+}
+const edgeCells = (src, dst, pen, route) => CALLS.filter(e => inside(src, e.src) && inside(dst, e.dst)).map(e => e[SRC[pen]][route || '*']).filter(Boolean);
+/* Layers in the order a request meets them: by contract rank, with the layers that implement ports last. */
+const RANKED = [...D.layers].sort((a, b) => a.rank - b.rank);
+const implementers = new Set(D.edges.filter(e => e.kind === 'implements').map(e => layerOf(e.src)));
+const FLOW = [...RANKED.filter(l => !implementers.has(l.module)), ...RANKED.filter(l => implementers.has(l.module))].map(l => l.module);
+const COUNTS = {
+  routes: () => D.routes.length, modules: () => D.nodes.filter(n => n.kind === 'module').length,
+  classes: () => D.nodes.filter(n => n.kind === 'class').length, functions: () => D.nodes.filter(n => n.kind === 'function').length,
+  violations: () => D.findings.violations.length, runtime_only: () => D.findings.runtime_only.length, static_only: () => D.findings.static_only.length,
+  confirmed: () => D.edges.filter(e => e.status === 'confirmed').length, never_ran: () => D.findings.never_ran.length,
+  uncalled: () => D.findings.never_ran.filter(f => f.no_static_caller).length, startup: () => D.findings.never_ran.filter(f => !f.no_static_caller).length,
+};
+const COUNT_WORDS = { confirmed: 'calls in the source that the tests also ran', runtime_only: 'calls the tests ran that have no call in the source', static_only: 'calls in the source that no test ran', never_ran: 'functions no test request ran', uncalled: 'functions no test ran and nothing in the source calls', startup: 'functions no test ran that the source does call', violations: 'imports that break the layer contract' };
+
+/* ---------- source ---------- */
+const fileLines = new Map();
+const linesOf = file => { if (!fileLines.has(file)) fileLines.set(file, (D.sources[file] ?? '').split('\n')); return fileLines.get(file); };
+const TOKEN = /(#.*$)|("""[\s\S]*?"""|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(@[\w.]+)|\b(def|class|return|if|elif|else|for|while|in|not|and|or|is|None|True|False|raise|try|except|finally|with|as|import|from|yield|lambda|pass|await|async|self)\b/g;
+function tint(line) {
+  let out = '', at = 0;
+  for (const m of line.matchAll(TOKEN)) {
+    out += esc(line.slice(at, m.index)) + `<span class="${m[1] ? 't-c' : m[2] ? 't-s' : m[3] ? 't-d' : 't-k'}">${esc(m[0])}</span>`;
+    at = m.index + m[0].length;
+  }
+  return out + esc(line.slice(at));
+}
+function codeHtml(file, first, last, marks = []) {
+  const all = linesOf(file), want = new Set(marks.map(Number));
+  let rows = '';
+  for (let n = first; n <= Math.min(last, all.length); n++)
+    rows += `<div class="ln${want.has(n) ? ' marked' : ''}" data-anchor="${n}"><span class="no">${n}</span><span class="tx"><span class="end">${tint(all[n - 1]) || ' '}</span></span></div>`;
+  return `<div class="code">${rows}</div>`;
+}
+
+/* ---------- pencil marks ---------- */
+/* A number the agent typed is not a number the graph vouched for, so the sheet says which is which. */
+function markTyped(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const found = [];
+  for (let node; (node = walker.nextNode());) if (!node.parentElement?.closest('code, svg, o-ask') && /\d/.test(node.data)) found.push(node);
+  for (const node of found) {
+    const parts = node.data.split(/((?<![\w.])\d[\d,.]*\d|(?<![\w.])\d)(?![\w])/);
+    if (parts.length < 3) continue;
+    const frag = document.createDocumentFragment();
+    parts.forEach((part, i) => { if (i % 2) { const s = document.createElement('span'); s.className = 'typed'; s.textContent = part; frag.append(s); } else if (part) frag.append(part); });
+    node.replaceWith(frag);
+  }
+}
+function pencil(html) { const t = document.createElement('template'); t.innerHTML = html; markTyped(t.content); return t.content; }
+
+/* ---------- linked highlighting: one node, lit wherever it is drawn ---------- */
+const HL = { held: [] };
+function light(ids) {
+  for (const e of $$('#sheet [data-node]')) {
+    const n = e.dataset.node;
+    e.classList.toggle('lit', ids.some(id => id === n || n.startsWith(id + '.') || (e.hasAttribute('data-roll') && id.startsWith(n + '.'))));
+  }
+}
+const hot = e => e.target.closest?.('[data-hot]');
+document.addEventListener('mouseover', e => { const t = hot(e); if (t && t.closest('#sheet')) light([t.dataset.node]); });
+document.addEventListener('mouseout', e => { if (hot(e)) light(HL.held); });
+
+/* ---------- ink inside a sentence ---------- */
+function voided(host, what) { host.className = 'void'; host.textContent = what; host.title = 'Not in the dataset this page loaded.'; }
+class ORef extends HTMLElement {
+  connectedCallback() {
+    const id = this.getAttribute('id');
+    if (!byId.has(id)) return voided(this, short(id || '?'));
+    this.dataset.node = id; this.dataset.hot = ''; this.tabIndex = 0; this.setAttribute('role', 'button');
+    this.innerHTML = nameHtml(id);
+  }
+}
+class ONum extends HTMLElement {
+  connectedCallback() {
+    const a = k => this.getAttribute(k), pen = a('pen'), field = a('field') || 'calls', route = a('route');
+    let value = null, subject;
+    if (a('of')) { value = cell(a('of'), pen, route)?.[FIELD[field]] ?? null; subject = short(a('of')); }
+    else {
+      const cells = edgeCells(a('from') || '', a('to') || '', pen, route);
+      if (cells.length) value = field === 'p95' ? cells[0].p95_ms : cells.reduce((sum, c) => sum + (field === 'raised' ? c.errors : c.count), 0);
+      subject = `calls from ${short(a('from') || '?')} into ${short(a('to') || '?')}`;
+    }
+    if (value == null) return voided(this, '?');
+    this.className = `num pen-${pen} ${field}`; this.tabIndex = 0;
+    this.textContent = field === 'p95' ? ms(value) : nf.format(value);
+    const what = { calls: a('of') ? 'calls of' : '', raised: 'calls that raised, of', p95: '95th percentile time of' }[field];
+    const made = producer(pen);
+    this.dataset.tip = `${what} ${subject}, ${route ? 'on ' + route : 'over all routes'}. ${PEN_WORDS[pen][0].toUpperCase() + PEN_WORDS[pen].slice(1)}${made ? ' (' + made.info + ', ' + made.produced_at.slice(0, 10) + ')' : ''}.`.trim();
+  }
+}
+class OCount extends HTMLElement {
+  connectedCallback() {
+    const of = this.getAttribute('of');
+    if (!COUNTS[of]) return voided(this, '?');
+    this.className = 'num'; this.tabIndex = 0; this.textContent = nf.format(COUNTS[of]());
+    this.dataset.tip = `Counted from the graph: ${COUNT_WORDS[of] || of}.`;
+  }
+}
+class OAsk extends HTMLElement {
+  connectedCallback() { this.tabIndex = 0; this.setAttribute('role', 'button'); this.title = this.getAttribute('q'); if (!AGENT) this.setAttribute('aria-disabled', 'true'); }
+}
+
+/* ---------- figures ---------- */
+/* A figure reads its attributes and its o-note children once, then draws itself from the graph.
+   Notes go in a margin beside the figure with a leader line to what they are about. */
+const watcher = new ResizeObserver(entries => { for (const entry of entries) entry.target.redraw(); });
+class Fig extends HTMLElement {
+  static roomForNotes = 640;
+  connectedCallback() {
+    if (this.built || !this.isConnected) return;
+    this.built = true;
+    this.notes = [...this.children].filter(c => c.tagName === 'O-NOTE').map(n => ({ at: n.getAttribute('at'), html: n.innerHTML }));
+    this.setup(); this.draw(); watcher.observe(this);
+  }
+  disconnectedCallback() { watcher.unobserve(this); }
+  setup() {}
+  frame(caption, pen, noteLabel = short) {
+    this.textContent = ''; this.classList.add('fig');
+    const body = el('<div class="fig-body"></div>');
+    this.append(el(`<div class="fig-cap">${pen ? `<i class="swatch pen-${pen}"></i>` : '<i class="swatch"></i>'}<span>${caption}</span></div>`), body);
+    if (this.notes.length) {
+      const margin = el('<div class="fig-margin"></div>');
+      for (const note of this.notes) {
+        const item = el(`<p class="note" data-at="${esc(note.at)}"><b class="note-at">${esc(noteLabel(note.at))}</b></p>`);
+        item.append(pencil(note.html)); margin.append(item);
+      }
+      this.append(margin); this.classList.add('has-notes');
+    }
+    this.over = sv('svg', { class: 'over', 'aria-hidden': 'true' });
+    this.append(this.over);
+    return body;
+  }
+  /* The same notes again, under the thing each is about, for when the figure is too narrow for a margin. */
+  notesUnder() { for (const note of this.notes) { const at = $(`[data-anchor="${CSS.escape(note.at)}"]`, this); if (!at) continue; const p = el('<p class="note under"></p>'); p.append(pencil(note.html));
+      if (at.matches('.pr')) { const row = el('<div class="pr-under"><span></span><span class="pr-lanes"></span></div>'); row.append(p); at.append(row); } else at.after(p); } }
+  box(target) { const a = target.getBoundingClientRect(), b = this.getBoundingClientRect(); return { left: a.left - b.left, right: a.right - b.left, top: a.top - b.top, bottom: a.bottom - b.top, cx: a.left - b.left + a.width / 2, cy: a.top - b.top + a.height / 2 }; }
+  stroke(node) { this.over.append(node); if (node.getTotalLength) node.style.setProperty('--len', Math.ceil(node.getTotalLength())); return node; }
+  redraw() {
+    if (!this.over || this.busy) return;
+    this.busy = true;
+    requestAnimationFrame(() => { this.busy = false; if (!this.isConnected) return; this.over.textContent = ''; this.lines(); this.leaders(); });
+  }
+  lines() {}
+  leaders() {
+    const margin = $(':scope > .fig-margin', this); if (!margin) return;
+    const sided = this.clientWidth >= this.constructor.roomForNotes; this.classList.toggle('sided', sided);
+    if (!sided) { for (const note of margin.children) note.style.top = ''; margin.style.minHeight = ''; return; }
+    const top0 = this.box(margin).top, left = this.box(margin).left;
+    let floor = 0;
+    const placed = [...margin.children].map(note => ({ note, target: $(`[data-anchor="${CSS.escape(note.dataset.at)}"]`, this) }))
+      .map(p => ({ ...p, at: p.target ? this.box($('.end', p.target) || p.target) : null })).sort((a, b) => (a.at?.cy ?? 1e9) - (b.at?.cy ?? 1e9));
+    for (const { note, at } of placed) {
+      const top = Math.max(floor, at ? at.cy - top0 - 11 : floor);
+      note.style.top = top + 'px'; floor = top + note.offsetHeight + 10;
+      if (!at) continue;
+      const y = top0 + top + 11, x = Math.min(at.right + 7, left - 30);
+      this.stroke(sv('polyline', { class: 'leader', points: `${x},${at.cy} ${left - 22},${at.cy} ${left - 8},${y}` }));
+      this.over.append(sv('circle', { class: 'leader-dot', cx: x, cy: at.cy, r: 2 }));
+    }
+    margin.style.minHeight = floor + 'px';
+  }
+}
+
+/* One request as a sequence: a column per layer, a row per call, an arrow from the caller's layer to the callee's. */
+class OPath extends Fig {
+  static roomForNotes = 900;
+  setup() { this.route = this.getAttribute('route'); this.stops = csv(this.getAttribute('stops')); this.depth = Number(this.getAttribute('depth') || 2); this.all = false; }
+  rows() {
+    const steps = D.paths[this.route] || [];
+    if (this.stops.length && !this.all) { const want = new Set(this.stops), seen = new Set(); return steps.filter(s => want.has(s.id) && !seen.has(s.id) && seen.add(s.id)); }
+    const rows = []; let under = false;
+    for (const s of steps) { if (s.depth === 0) under = s.kind === 'route'; if (under && !s.repeat && (this.all || s.depth <= this.depth)) rows.push(s); }
+    return rows;
+  }
+  draw() {
+    if (!D.paths[this.route]) return voided(this, this.route || 'route?');
+    const rows = this.rows(), total = D.paths[this.route].filter(s => !s.repeat && s.kind !== 'framework').length;
+    const used = new Set(['http']); for (const s of rows) { used.add(layerOf(s.id)); used.add(layerOf(s.caller)); }
+    const cols = ['http', ...FLOW.filter(l => used.has(l)), ...(used.has('outside') ? ['outside'] : [])];
+    const x = l => (cols.indexOf(l) + .5) / cols.length * 100;
+    const most = Math.max(1, ...rows.map(s => s.count));
+    const body = this.frame(`${routeLabel(this.route)} as the test suite ran it. Rows are in the order of the call sites in the source; the traces record counts, not order.`, 'tests');
+    body.style.setProperty('--k', cols.length);
+    let html = `<div class="pr-head"><span></span><span class="pr-lanes">${cols.map(l => `<span style="left:${x(l)}%">${esc(layerName(l))}</span>`).join('')}</span><span></span><span></span></div>`;
+    rows.forEach((s, i) => {
+      const from = x(layerOf(s.caller)), to = x(layerOf(s.id)), w = (1.5 + 2.5 * Math.log1p(s.count) / Math.log1p(most)).toFixed(1);
+      const cls = from === to ? 'self' : to > from ? 'r' : 'l', dyn = s.status === 'runtime_only' ? ' dyn' : '';
+      const arrow = from === to ? `<i class="arr self${dyn}" style="left:${to}%;--w:${w}px;--i:${i}"></i>`
+        : `<i class="arr ${cls}${dyn}" style="left:${Math.min(from, to)}%;width:${Math.abs(to - from)}%;--w:${w}px;--i:${i}"></i>`;
+      const px = s.via_port ? x(layerOf(s.via_port)) : null;
+      const port = px != null && px > Math.min(from, to) && px < Math.max(from, to) ? `<i class="port" style="left:${px}%"></i>` : '';
+      const via = s.via_port ? `<small>through port ${esc(short(s.via_port))}</small>` : s.status === 'runtime_only' ? '<small>no call in the source</small>' : '';
+      html += `<div class="pr" data-node="${esc(s.id)}" data-hot data-anchor="${esc(s.id)}"><button class="pr-main" aria-expanded="false">
+        <span class="pr-no">${i + 1}</span><span class="pr-lanes">${arrow}${port}</span>
+        <span class="pr-name" style="padding-left:${Math.min(s.depth, 6) * 9}px"><b>${esc(short(s.id))}</b>${via}</span>
+        <span class="pr-nums end">${nf.format(s.count)}${s.errors ? `<span class="raised">${nf.format(s.errors)} raised</span>` : ''}</span></button></div>`;
+    });
+    body.innerHTML = html;
+    this.steps = rows; this.notesUnder();
+    const choice = this.stops.length || rows.length < total;
+    this.append(el(`<p class="fig-foot">${plural(rows.length, 'call')} drawn of ${nf.format(total)} this route made.${choice ? ` <button data-all>${this.all ? 'Draw the chosen calls' : 'Draw every call'}</button>` : ''}</p>`));
+  }
+  toggle(row) {
+    const open = !row.classList.contains('open');
+    for (const other of $$('.pr.open', this)) { other.classList.remove('open'); $('.pr-detail', other)?.remove(); $('.pr-main', other).setAttribute('aria-expanded', 'false'); }
+    if (open) {
+      const s = this.steps[$$('.pr', this).indexOf(row)], n = byId.get(s.id), caller = byId.get(s.caller);
+      let html = '';
+      if (s.via_port) html += `<p class="fact">The source calls the port <o-ref id="${esc(s.via_port)}"></o-ref>. At run time the call landed here.</p>`;
+      if (s.status === 'runtime_only') html += '<p class="fact">The source has no direct call to this function. Only the test traces saw it, which means the callee was chosen at run time.</p>';
+      if (s.line && caller?.file) html += `<div><p class="fact">Called from <o-ref id="${esc(s.caller)}"></o-ref>, line ${s.line} of ${esc(caller.file)}</p>${codeHtml(caller.file, s.line, s.line, [s.line])}</div>`;
+      if (n?.file && n.line_start) {
+        const last = Math.min(n.line_end, n.line_start + 17);
+        html += `<div><p class="fact">${esc(n.file)}, lines ${n.line_start} to ${n.line_end}${last < n.line_end ? `, first ${last - n.line_start + 1} shown` : ''}</p>${codeHtml(n.file, n.line_start, last)}</div>`;
+      }
+      const live = cell(s.id, 'live', this.route);
+      if (live) html += `<p class="fact">In live traffic on this route: <span class="pen-live-ink">${plural(live.calls, 'call')}, ${nf.format(live.errors)} raised${live.p95_ms != null ? ', p95 ' + ms(live.p95_ms) : ''}</span>.</p>`;
+      row.classList.add('open'); row.append(el(`<div class="pr-detail">${html}</div>`)); $('.pr-main', row).setAttribute('aria-expanded', 'true');
+    }
+    this.redraw();
+  }
+}
+document.addEventListener('click', e => {
+  const fig = e.target.closest('o-path'); if (!fig) return;
+  if (e.target.closest('[data-all]')) { fig.all = !fig.all; fig.draw(); fig.redraw(); return; }
+  const main = e.target.closest('.pr-main'); if (main) fig.toggle(main.parentElement);
+});
+document.addEventListener('keydown', e => {
+  const main = e.target.closest?.('.pr-main'); if (!main || !['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  const rows = $$('.pr', main.closest('o-path')), next = rows[rows.indexOf(main.parentElement) + (e.key === 'ArrowDown' ? 1 : -1)];
+  if (next) { e.preventDefault(); $('.pr-main', next).focus(); main.closest('o-path').toggle(next); }
+});
+
+/* The layer contract as a stack, with what the agent chose to wire up and every violation. */
+function wireStyle(from, to) {
+  const edges = D.edges.filter(e => inside(from, e.src) && inside(to, e.dst));
+  const broken = edges.find(e => e.violation);
+  if (broken) return { cls: 'violation', label: 'breaks the contract' + (broken.line ? ', line ' + broken.line : '') };
+  const ran = edges.filter(e => CALL_KINDS.has(e.kind) && e.synthetic['*']), count = ran.reduce((sum, e) => sum + e.synthetic['*'].count, 0);
+  if (edges.some(e => e.kind === 'import')) return { cls: 'import', label: count ? `imports, ${plural(count, 'call')} in tests` : 'imports' };
+  if (ran.length) return { cls: 'tests', label: `${plural(count, 'call')} in tests` + (ran.some(e => e.via_port) ? ', through a port' : '') };
+  if (edges.some(e => CALL_KINDS.has(e.kind))) return { cls: 'import', label: 'called in the source, never ran' };
+  return { cls: 'implements', label: 'implements' };
+}
+class OStack extends Fig {
+  setup() {
+    this.show = csv(this.getAttribute('show')); this.marks = csv(this.getAttribute('mark'));
+    const wires = [...this.children].filter(c => c.tagName === 'O-WIRE').map(w => ({ from: w.getAttribute('from'), to: w.getAttribute('to') }));
+    for (const v of D.findings.violations) if (!wires.some(w => inside(w.from, v.src) && inside(w.to, v.dst))) wires.push({ from: v.src, to: v.dst });
+    this.wires = wires.filter(w => byId.has(w.from) && byId.has(w.to));
+  }
+  anchor(id) { const m = moduleOf(id); return $(`.plate[data-node="${CSS.escape(m || id)}"]`, this) || $(`.band[data-node="${CSS.escape(byId.get(id)?.layer || id)}"]`, this); }
+  draw() {
+    const needed = new Set([...this.marks, ...this.notes.map(n => n.at), ...this.wires.flatMap(w => [w.from, w.to])].map(moduleOf).filter(Boolean));
+    const visible = m => !this.show.length || needed.has(m.id) || this.show.some(s => inside(s, m.id));
+    const marked = id => this.marks.some(m => m === id || inside(id, m));
+    const body = this.frame('The layer contract, top layer first. A layer may import the layers under it.', null);
+    const band = (layer, label, extra = '') => {
+      const mods = D.nodes.filter(n => n.kind === 'module' && (layer ? n.layer === layer : !n.layer)), shown = mods.filter(visible);
+      if (!mods.length) return '';
+      const plates = shown.map(m => `<button class="plate${marked(m.id) ? ' marked' : ''}" data-node="${esc(m.id)}" data-roll data-hot data-anchor="${esc(m.id)}"><span class="end"><b>${esc(m.title || m.name)}</b><small>${esc(m.name)}</small>${this.marks.filter(id => id !== m.id && moduleOf(id) === m.id).map(id => `<span class="plate-mark" data-node="${esc(id)}">${esc(short(id))}</span>`).join('')}</span></button>`).join('');
+      return `<section class="band${extra}" data-node="${esc(layer || 'outside')}" data-anchor="${esc(layer || 'outside')}"><header><span>${esc(label)}</span><small>${plural(mods.length, 'module')}</small></header><div class="plates">${plates}${shown.length < mods.length ? `<span class="more">${shown.length ? 'and ' : ''}${nf.format(mods.length - shown.length)} not drawn</span>` : ''}</div></section>`;
+    };
+    const ranks = [...new Set(RANKED.map(l => l.rank))];
+    body.innerHTML = `<div class="stack${this.marks.length ? ' dimmed' : ''}" style="gap:${Math.min(84, 40 + 15 * Math.max(0, this.wires.length - 1))}px">${ranks.map(rank => `<div class="band-row">${RANKED.filter(l => l.rank === rank).map(l => band(l.module, layerName(l.module))).join('')}</div>`).join('')}${band(null, 'outside the contract', ' outside') && `<div class="band-row">${band(null, 'outside the contract', ' outside')}</div>`}</div>`;
+    this.frameNotes();
+  }
+  frameNotes() { for (const note of $$('.note-at', this)) note.textContent = short(note.parentElement.dataset.at); }
+  lines() {
+    const labels = [];
+    this.wires.forEach((w, i) => {
+      const a = this.anchor(w.from), b = this.anchor(w.to); if (!a || !b || a === b) return;
+      const p = this.box(a), q = this.box(b), style = wireStyle(w.from, w.to), nudge = ((i % 5) - 2) * 7;
+      let d, mid, gap = null, down = q.top >= p.bottom - 2;
+      if (down || q.bottom <= p.top + 2) {
+        const row = this.box(a.closest('.band-row') || a); gap = down ? row.bottom + 16 : row.top - 16;
+        const y1 = down ? p.bottom : p.top, y2 = down ? q.top - 7 : q.bottom + 7, x1 = p.cx + nudge, x2 = q.cx + nudge, bend = (y1 + y2) / 2;
+        d = `M${x1},${y1} C${x1},${bend} ${x2},${bend} ${x2},${y2}`; mid = [(x1 + x2) / 2, bend];
+      } else {
+        const right = q.cx > p.cx, x1 = right ? p.right : p.left, x2 = right ? q.left - 7 : q.right + 7, lift = Math.min(p.top, q.top) - 16;
+        d = `M${x1},${p.cy} C${x1 + (right ? 30 : -30)},${lift} ${x2 + (right ? -30 : 30)},${lift} ${x2},${q.cy}`; mid = [(x1 + x2) / 2, lift + 10];
+      }
+      const path = this.stroke(sv('path', { class: 'wire ' + style.cls, d, 'marker-end': `url(#tip-${style.cls})` }));
+      if (gap != null) {
+        let lo = 0, hi = path.getTotalLength();
+        for (let k = 0; k < 16; k++) { const m = (lo + hi) / 2; if ((path.getPointAtLength(m).y < gap) === down) lo = m; else hi = m; }
+        mid = [path.getPointAtLength(lo).x, gap + 9];
+      }
+      const half = style.label.length * 3.4 + 8;
+      mid[0] = Math.max(half, Math.min(mid[0], this.clientWidth - half));
+      while (labels.some(l => Math.abs(l.y - mid[1]) < 13 && Math.abs(l.x - mid[0]) < l.half + half)) mid[1] += gap == null || down ? 15 : -15;
+      labels.push({ x: mid[0], y: mid[1], half });
+      const text = sv('text', { class: 'wire-label ' + style.cls, x: mid[0], y: mid[1] - 5, 'text-anchor': 'middle' }); text.textContent = style.label; this.over.append(text);
+    });
+  }
+}
+
+class OSource extends Fig {
+  static roomForNotes = 800;
+  draw() {
+    const n = byId.get(this.getAttribute('of')), [first, last] = (this.getAttribute('lines') || '').split('-').map(Number);
+    if (!n?.file || !D.sources[n.file] || !first) return voided(this, 'source of ' + short(this.getAttribute('of') || '?'));
+    this.dataset.node = n.id;
+    const body = this.frame(`<o-ref id="${esc(n.id)}"></o-ref> in ${esc(n.file)}, ${first === last ? 'line ' + first : `lines ${first} to ${last}`}`, null, at => 'line ' + at);
+    body.innerHTML = codeHtml(n.file, first, last || first, csv(this.getAttribute('mark')));
+    this.notesUnder();
+  }
+}
+
+/* One node with what calls it on one side and what it calls on the other. */
+class OFan extends Fig {
+  draw() {
+    const id = this.getAttribute('of'), pen = this.getAttribute('pen') || 'tests', n = byId.get(id);
+    if (!n) return voided(this, short(id || '?'));
+    const ins = new Map(), outs = new Map();
+    for (const e of CALLS) {
+      const out = inside(id, e.src), into = inside(id, e.dst); if (out === into) continue;
+      const seen = pen === 'static' ? (e.static || (into && e.via_port)) : e[SRC[pen]]['*'];
+      if (!seen) continue;
+      const side = out ? outs : ins, other = out ? e.dst : e.src, row = side.get(other) || { count: 0, errors: 0, port: null };
+      row.count += pen === 'static' ? 1 : seen.count; row.errors += pen === 'static' ? 0 : seen.errors; row.port = e.via_port || row.port; side.set(other, row);
+    }
+    const unit = pen === 'static' ? 'call site' : 'call';
+    const list = (side, cls, heading) => {
+      const rows = [...side].sort((a, b) => b[1].count - a[1].count), cut = rows.slice(0, 9);
+      const most = Math.max(1, ...rows.map(r => r[1].count));
+      return `<div class="fan-side ${cls}"><h5>${rows.length ? heading : cls === 'in' ? 'Nothing calls it in this layer' : 'It calls nothing in this layer'}</h5>${cut.map(([other, r]) => `<div class="fan-item" data-node="${esc(other)}" data-hot data-ref data-w="${(1 + 3 * Math.log1p(r.count) / Math.log1p(most)).toFixed(1)}" tabindex="0" role="button"><span><span class="li-name">${nameHtml(other)}</span> <span class="n ${pen === 'static' ? '' : 'pen-' + pen + '-ink'}">${nf.format(r.count)}</span>${r.errors ? `<span class="raised">${nf.format(r.errors)} raised</span>` : ''}</span><small>${esc(byId.get(moduleOf(other))?.name || '')}${r.port ? ', through a port' : ''}</small></div>`).join('')}${rows.length > cut.length ? `<div class="more">and ${nf.format(rows.length - cut.length)} more</div>` : ''}</div>`;
+    };
+    const body = this.frame(`What reaches <o-ref id="${esc(id)}"></o-ref> and what it reaches, ${PEN_WORDS[pen]}. Numbers are ${unit}s.`, pen === 'static' ? null : pen);
+    this.pen = pen;
+    const through = pen === 'tests' ? [...new Set(D.nodes.filter(m => inside(id, m.id)).flatMap(m => Object.keys(m.stats?.synthetic || {})))].filter(r => D.paths[r]) : [];
+    body.innerHTML = `<div class="fan">${list(ins, 'in', 'Called by')}<div class="fan-core" data-node="${esc(id)}" data-hot data-ref tabindex="0" role="button">${nameHtml(id)}<small>${esc(n.kind)} in ${esc(layerName(n.layer || 'outside'))}</small></div>${list(outs, 'out', 'Calls')}</div>${through.length ? `<p class="fan-routes">Requests that pass through it: ${through.slice(0, 8).map(r => `<o-ref id="route:${esc(r)}"></o-ref>`).join(' ')}${through.length > 8 ? ` and ${through.length - 8} more` : ''}</p>` : ''}`;
+  }
+  lines() {
+    const core = $('.fan-core', this); if (!core) return;
+    const c = this.box(core), stacked = getComputedStyle($('.fan', this)).gridTemplateColumns.split(' ').length === 1;
+    for (const item of $$('.fan-item', this)) {
+      const b = this.box(item), into = !!item.closest('.in');
+      let d;
+      if (stacked) {
+        const x = b.left - 4, y1 = into ? b.top + 11 : c.cy, y2 = into ? c.cy : b.top + 11;
+        d = `M${into ? x : c.left},${y1} C${x - 14},${y1} ${x - 14},${y2} ${into ? c.left : x},${y2}`;
+      } else {
+        const x1 = into ? b.right + 4 : c.right, y1 = into ? b.cy : c.cy, x2 = into ? c.left : b.left - 4, y2 = into ? c.cy : b.cy, bend = (x1 + x2) / 2;
+        d = `M${x1},${y1} C${bend},${y1} ${bend},${y2} ${x2},${y2}`;
+      }
+      this.stroke(sv('path', { class: 'link ' + this.pen, d, 'stroke-width': item.dataset.w }));
+    }
+  }
+}
+
+class OLedger extends Fig {
+  draw() {
+    const of = this.getAttribute('of'), items = D.findings[of];
+    if (!items) return voided(this, of || 'ledger?');
+    const ref = id => `<o-ref id="${esc(id)}"></o-ref>`;
+    const pair = (f, cls = '') => `${ref(f.src)}<span class="to ${cls}">${cls ? 'imports' : 'calls'}</span>${ref(f.dst)}`;
+    const site = f => { const file = byId.get(moduleOf(f.src) || f.src)?.file; return f.line && file ? { file, text: `${esc(file)}, line ${f.line}` } : null; };
+    let caption, pen = null, rows;
+    if (of === 'violations') {
+      caption = `${plural(items.length, 'import')} that the layer contract forbids.`; pen = 'red';
+      rows = items.map(f => { const s = site(f); return `<tr><td colspan="2">${pair(f, 'violation')}${s ? codeHtml(s.file, f.line, f.line) : ''}<p class="fact">Contract "${esc(f.contract)}"${s ? ', ' + s.text : ''}</p></td></tr>`; });
+    } else if (of === 'runtime_only') {
+      caption = `${plural(items.length, 'call')} the tests recorded that the source does not contain. The callee was chosen at run time.`; pen = 'tests';
+      rows = items.map(f => { const e = D.edges.find(x => x.src === f.src && x.dst === f.dst && x.kind === 'call'); return `<tr><td>${pair(f)}</td><td>ran <span class="pen-tests-ink">${plural(e?.synthetic['*']?.count ?? 0, 'time')}</span> in tests</td></tr>`; });
+    } else if (of === 'static_only') {
+      caption = `${plural(items.length, 'call')} written in the source that no test request made.`;
+      rows = items.map(f => `<tr><td>${pair(f)}</td><td>${site(f)?.text || ''}</td></tr>`);
+    } else {
+      caption = `${plural(items.length, 'function')} no test request ran.`;
+      const group = (title, list) => list.length ? `<tr class="group"><td colspan="2">${title}</td></tr>` + list.map(f => { const n = byId.get(f.id); return `<tr><td>${ref(f.id)}</td><td>${n?.file ? esc(n.file) + ', line ' + n.line_start : ''}</td></tr>`; }).join('') : '';
+      rows = [group('Nothing in the source calls it', items.filter(f => f.no_static_caller)), group('The source calls it, but the tests never start it', items.filter(f => !f.no_static_caller))];
+    }
+    this.frame(caption, pen).innerHTML = `<table class="ledger"><tbody>${rows.join('')}</tbody></table>`;
+  }
+}
+
+class OBars extends Fig {
+  draw() {
+    const a = k => this.getAttribute(k), pen = a('pen'), field = a('field') || 'calls', route = a('route');
+    const ids = a('of') === 'routes' ? D.routes.map(r => 'route:' + r) : csv(a('of'));
+    const rows = ids.map(id => ({ id, c: cell(id, pen, route) })).filter(r => r.c && r.c[FIELD[field]] != null), missing = ids.length - rows.length;
+    if (!rows.length) return voided(this, 'no ' + field + ' in ' + pen);
+    const size = r => field === 'raised' ? r.c.calls : r.c[FIELD[field]];
+    rows.sort((x, y) => (field === 'raised' ? y.c.errors - x.c.errors : 0) || size(y) - size(x));
+    const most = Math.max(...rows.map(size), 1e-9);
+    const what = { calls: 'Calls', raised: 'Calls that raised, out of all calls', p95: '95th percentile time' }[field];
+    const body = this.frame(`${what} ${a('of') === 'routes' ? 'per route' : 'per function'}${route ? ' on ' + esc(route) : ''}, ${PEN_WORDS[pen]}.`, pen);
+    body.innerHTML = `<div class="bars">${rows.map((r, i) => `<o-ref id="${esc(r.id)}"></o-ref><span class="bar-track">${field === 'raised'
+      ? `<i class="bar soft ${pen}" style="width:${size(r) / most * 100}%;--i:${i}"></i><i class="bar red" style="width:${r.c.errors / most * 100}%;--i:${i}"></i>`
+      : `<i class="bar ${pen}" style="width:${size(r) / most * 100}%;--i:${i}"></i>`}</span><span class="bar-val">${field === 'p95' ? ms(r.c.p95_ms) : field === 'raised' ? `${nf.format(r.c.errors)} <small>of ${nf.format(r.c.calls)}</small>` : nf.format(r.c.calls)}</span>`).join('')}</div>`;
+    if (missing) this.append(el(`<p class="fig-foot">${plural(missing, a('of') === 'routes' ? 'route' : 'function')} not drawn: ${pen === 'live' ? 'not measured in live traffic' : 'no test request reached ' + (missing === 1 ? 'it' : 'them')}.</p>`));
+  }
+}
+
+/* A short sequence the reader steps through. The beat on show lights its nodes in every figure. */
+class OSteps extends HTMLElement {
+  connectedCallback() {
+    if (this.built || !this.isConnected) return; this.built = true;
+    const beats = [...this.children].filter(c => c.tagName === 'O-BEAT').map(b => ({ on: csv(b.getAttribute('on')), html: b.innerHTML }));
+    this.textContent = '';
+    const list = el('<ol class="beats"></ol>');
+    beats.forEach(beat => { const item = el(`<li class="beat" tabindex="0" role="button" data-on="${esc(beat.on.join(','))}"><div></div></li>`); item.firstElementChild.append(pencil(beat.html)); list.append(item); });
+    this.append(list);
+  }
+  go(item) {
+    const was = item.classList.contains('on');
+    for (const other of $$('.beat.on')) other.classList.remove('on');
+    HL.held = was ? [] : csv(item.dataset.on); item.classList.toggle('on', !was); light(HL.held);
+    const first = !was && $$('#sheet .lit').find(e => !this.contains(e));
+    if (first) first.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+}
+document.addEventListener('click', e => { const beat = e.target.closest('.beat'); if (beat && !e.target.closest('o-ref')) beat.closest('o-steps').go(beat); });
+document.addEventListener('keydown', e => {
+  const beat = e.target.closest?.('.beat'); if (!beat) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); beat.closest('o-steps').go(beat); }
+  const next = e.key === 'ArrowDown' ? beat.nextElementSibling : e.key === 'ArrowUp' ? beat.previousElementSibling : null;
+  if (next) { e.preventDefault(); next.focus(); next.closest('o-steps').go(next); }
+});
+
+/* ---------- the agent: sheets arrive as AG-UI events ---------- */
+/* A run is one question. Its sheet lives in the run's shared state and arrives as JSON Patch
+   deltas, so a kept event log (plotter_runs.js) rebuilds the same sheet with no server. */
+const AGENT = location.protocol === 'file:' ? null : 'agent';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+const GRAPH_STAMP = D.producers.map(p => p.source + '@' + p.produced_at).sort().join(' ');
+const S = { sheets: [], current: null, focus: null, thread: uid(), messages: [], running: null };
+
+function patchDoc(doc, ops) {
+  const next = structuredClone(doc);
+  for (const op of ops) {
+    const keys = op.path.split('/').slice(1).map(k => k.replace(/~1/g, '/').replace(/~0/g, '~'));
+    const last = keys.pop(); let at = next;
+    for (const k of keys) { at = at[k]; if (at == null) throw new Error('no ' + op.path); }
+    if (last === undefined || !['add', 'replace', 'remove'].includes(op.op)) throw new Error('unsupported ' + op.op + ' ' + op.path);
+    if (Array.isArray(at)) at.splice(last === '-' ? at.length : +last, op.op === 'add' ? 0 : 1, ...(op.op === 'remove' ? [] : [op.value]));
+    else if (op.op === 'remove') delete at[last]; else at[last] = op.value;
+  }
+  return next;
+}
+/* The html of a draw call while its arguments are still streaming. */
+function partialHtml(args) {
+  const start = args.match(/"html"\s*:\s*"/); if (!start) return '';
+  let raw = args.slice(start.index + start[0].length);
+  const end = raw.match(/(?<!\\)(?:\\\\)*"/); if (end) raw = raw.slice(0, end.index + end[0].length - 1);
+  for (let cut = 0; cut < 7; cut++) { try { return JSON.parse('"' + raw.slice(0, raw.length - cut) + '"'); } catch (e) { /* cut inside an escape: back off */ } }
+  return '';
+}
+function newRun(id, question, saved) {
+  return { id, question, saved, state: null, calls: new Map(), log: [], lookups: 0, refused: 0, reply: '', error: '', status: 'Reading the question', ghost: null, model: null, stale: false, started: Date.now() };
+}
+function onEvent(run, ev, live) {
+  if (ev.type === 'STATE_SNAPSHOT') run.state = ev.snapshot;
+  else if (ev.type === 'STATE_DELTA') { try { run.state = patchDoc(run.state, ev.delta); } catch (e) { console.warn('state delta skipped:', e.message); } }
+  else if (ev.type === 'TEXT_MESSAGE_START') run.reply = '';
+  else if (ev.type === 'TEXT_MESSAGE_CONTENT') run.reply += ev.delta;
+  else if (ev.type === 'TOOL_CALL_START') {
+    run.calls.set(ev.toolCallId, { name: ev.toolCallName, args: '' });
+    if (ev.toolCallName === 'draw') { run.ghost = { text: '', figures: [], width: 'full' }; run.status = 'Sketching a piece'; }
+  }
+  else if (ev.type === 'TOOL_CALL_ARGS') {
+    const c = run.calls.get(ev.toolCallId); c.args += ev.delta;
+    if (c.name === 'draw' && run.ghost && live) {
+      const html = partialHtml(c.args);
+      run.ghost = { text: html.replace(/<[^>]*>?/g, ' ').replace(/\s+/g, ' ').trim(), figures: [...new Set([...html.matchAll(/<(o-(?:path|stack|source|fan|ledger|bars|steps))\b/g)].map(m => m[1]))], width: c.args.match(/"width"\s*:\s*"(\w+)"/)?.[1] || 'full' };
+    }
+  }
+  else if (ev.type === 'TOOL_CALL_END') {
+    const c = run.calls.get(ev.toolCallId); try { c.input = JSON.parse(c.args || '{}'); } catch (e) { c.input = {}; }
+    const about = c.input.node_id || c.input.route || c.input.query || c.input.status || '';
+    if (['draw', 'erase', 'start_sheet', 'retitle'].includes(c.name)) { c.entry = { text: c.name === 'draw' ? `draw ${c.input.id || 'piece'} (${c.input.width || '?'})` : c.name === 'erase' ? 'erase ' + c.input.id : (c.name === 'retitle' ? 'retitle: ' : 'start sheet: ') + (c.input.title || '') }; run.status = c.name === 'draw' ? 'Checking the piece against the graph' : 'Starting the sheet'; }
+    else { run.lookups++; c.entry = { text: `${c.name} ${about}`.trim() }; run.status = `Reading ${c.name.replace('_', ' ')} ${byId.has(about) ? short(about) : about}`.trim(); }
+    run.log.push(c.entry);
+  }
+  else if (ev.type === 'TOOL_CALL_RESULT') {
+    const c = run.calls.get(ev.toolCallId); let ok = null; try { ok = JSON.parse(ev.content); } catch (e) { /* a refusal is plain text */ }
+    if (c?.entry && ['draw', 'erase'].includes(c.name)) {
+      if (ok?.ok) { if (c.name === 'draw') c.entry.text = `placed ${ok.id}, ${plural(ok.bound, 'mark')} checked` + (ok.dropped ? `, dropped ${ok.dropped.join(', ')}` : ''); run.ghost = null; }
+      else { run.refused++; c.entry.refused = true; c.entry.text += ': ' + ev.content.replace(/\s+/g, ' ').slice(0, 300); if (run.ghost) run.ghost.refused = ev.content.split('\n').find(l => l.startsWith('- '))?.slice(2) || ev.content; }
+    }
+    if (c?.name === 'draw') run.status = 'Drafting';
+  }
+  else if (ev.type === 'RUN_ERROR') { run.error = ev.message; run.ghost = null; }
+  else if (ev.type === 'RUN_FINISHED') { run.done = true; run.ghost = null; }
+
+  const doc = run.state?.sheet;
+  if (!doc || !(doc.id === run.id || doc.revisions.includes(run.id))) { if (live) renderStatus(); return; }
+  let sheet = S.sheets.find(s => s.id === doc.id);
+  if (!sheet) { sheet = { id: doc.id, no: S.sheets.length, runs: [], from: live && S.current && !S.current.builtin ? S.current.no : null }; S.sheets.push(sheet); }
+  if (!sheet.runs.includes(run)) { sheet.runs.push(run); if (live) sheet.kept = false; }
+  Object.assign(sheet, { title: doc.title, lede: doc.lede, blocks: doc.blocks, revisions: doc.revisions });
+  if (live) { if (S.current !== sheet) show(sheet, true); else renderSheet(true); renderIndex(); renderStatus(); }
+}
+
+async function ask(question, focus = S.focus) {
+  if (!AGENT || S.running) return;
+  const run = newRun(uid(), question, false);
+  S.messages.push({ id: uid(), role: 'user', content: question });
+  const on = S.current && !S.current.builtin ? S.current : null;
+  const state = { focus: focus || null, sheet: on && { id: on.id, title: on.title, lede: on.lede, revisions: on.revisions, blocks: on.blocks } };
+  const input = { threadId: S.thread, runId: run.id, messages: S.messages, tools: [], context: [], forwardedProps: {}, state };
+  S.running = run; run.model = S.model; closeCard(); renderStatus();
+  const tick = setInterval(renderStatus, 1000);
+  try {
+    const res = await fetch(AGENT, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: JSON.stringify(input) });
+    if (!res.ok) throw new Error('The plotter server answered ' + res.status + '.');
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += value;
+      for (let cut; (cut = buf.indexOf('\n\n')) >= 0; buf = buf.slice(cut + 2))
+        for (const line of buf.slice(0, cut).split('\n')) if (line.startsWith('data:')) onEvent(run, JSON.parse(line.slice(5)), true);
+    }
+    if (!run.done && !run.error) run.error = 'The run ended before the agent finished.';
+  } catch (e) { run.error = e instanceof TypeError ? 'Could not reach the plotter server.' : e.message; }
+  clearInterval(tick);
+  if (run.reply) S.messages.push({ id: uid(), role: 'assistant', content: run.reply });
+  run.ghost = null; run.seconds = Math.round((Date.now() - run.started) / 1000);
+  S.running = null; S.focus = null; S.last = run;
+  renderSheet(false); renderIndex(); renderStatus();
+}
+
+/* ---------- the sheet ---------- */
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+function show(sheet, live = false) {
+  S.current = sheet; HL.held = []; closeCard();
+  const root = $('#sheet'); root.textContent = '';
+  root.append(el('<header class="sh-head"><div><h1 class="sh-title"></h1><p class="sh-lede"></p></div><p class="sh-no"></p></header>'), el('<div class="pieces"></div>'), el('<footer class="tb"></footer>'));
+  renderSheet(live); renderIndex();
+  if (!live) scrollTo({ top: 0 });
+  $('#ask-in').placeholder = !AGENT ? 'Start mocks/plotter_server.py to ask. Kept sheets open without it.' : sheet.builtin ? 'Ask anything about this codebase' : 'Ask something new, or say how to change this sheet';
+}
+function renderSheet(live) {
+  const sheet = S.current, root = $('#sheet'); if (!sheet) return;
+  $('.sh-title', root).textContent = sheet.title;
+  $('.sh-lede', root).replaceChildren(pencil(esc(sheet.lede)));
+  $('.sh-no', root).innerHTML = `sheet <b>${sheet.no}</b>${sheet.revisions.length ? '<br>revision ' + LETTERS[sheet.revisions.length % LETTERS.length] : ''}`;
+  const grid = $('.pieces', root), have = new Map($$(':scope > .piece[data-id]', grid).map(p => [p.dataset.id, p]));
+  let before = grid.firstElementChild;
+  for (const block of sheet.blocks) {
+    let piece = have.get(block.id); have.delete(block.id);
+    if (!piece || piece.html !== block.html) {
+      const made = el(`<section class="piece" data-id="${esc(block.id)}"></section>`);
+      made.html = block.html; made.append(pencil(block.html));
+      for (const svg of $$('svg', made)) { const fig = el('<figure class="sketch"><figcaption>A sketch by the agent. Not checked against the graph.</figcaption></figure>'); svg.replaceWith(fig); fig.prepend(svg); }
+      if (live) { made.classList.add('fresh'); setTimeout(() => made.classList.remove('fresh'), 2200); }
+      if (piece) piece.replaceWith(made); else grid.insertBefore(made, before);
+      piece = made;
+    } else if (piece !== before) grid.insertBefore(piece, before);
+    piece.className = `piece ${block.width}${piece.classList.contains('fresh') ? ' fresh' : ''}`;
+    before = piece.nextElementSibling;
+  }
+  for (const gone of have.values()) gone.remove();
+  $('.ghost', grid)?.remove();
+  const ghost = S.running?.state?.sheet?.id === sheet.id ? S.running.ghost : null;
+  if (ghost && live) grid.append(el(`<section class="piece ghost ${ghost.width}${ghost.refused ? ' refused' : ''}"><b>${ghost.refused ? 'Refused by the check: ' + esc(ghost.refused) : 'In pencil, not yet checked' + (ghost.figures.length ? ': ' + ghost.figures.join(', ') : '')}</b>${esc(ghost.text.slice(-420))}</section>`));
+  renderTitleBlock();
+}
+function renderTitleBlock() {
+  const sheet = S.current, tb = $('#sheet .tb'), run = sheet.runs.at(-1), busy = S.running && sheet.runs.includes(S.running);
+  const ink = $$('#sheet .pieces :is(o-ref, o-num, o-count, o-path, o-stack, o-source, o-fan, o-ledger, o-bars, .pr, .ln.marked, .beat)').length;
+  const typed = $$('#sheet .pieces .typed, #sheet .sh-lede .typed').length, lost = $$('#sheet .pieces .void').length;
+  const made = D.producers.map(p => `${{ static: 'source', synthetic: 'tests', live: 'live' }[p.source] || p.source} ${p.produced_at.slice(0, 10)}`).join(', ');
+  const asked = sheet.builtin ? 'Nothing yet. This sheet is drawn by the page from the graph.' : sheet.runs.map(r => r.question).join(' Then: ');
+  const by = sheet.builtin ? 'the page, no model' : `${run.model || 'the agent'}${run.seconds ? ', ' + run.seconds + ' s' : ''}<br>${plural(sheet.runs.reduce((n, r) => n + r.lookups, 0), 'lookup')}, ${plural(sheet.runs.reduce((n, r) => n + r.refused, 0), 'piece')} refused`;
+  const keep = sheet.builtin ? '' : sheet.kept ? '<span>Kept</span>' : `<button class="btn quiet" data-keep ${busy || !AGENT ? 'disabled' : ''}>Keep sheet</button>`;
+  const log = sheet.runs.flatMap(r => r.log);
+  tb.innerHTML = `${run?.error ? `<p class="tb-note err">${esc(run.error)}</p>` : ''}${run?.reply && !busy ? `<p class="tb-note">${esc(run.reply)}</p>` : ''}
+    <dl class="tb-grid"><div><dt>Asked</dt><dd class="q">${esc(asked)}</dd></div><div><dt>Drawn by</dt><dd>${by}</dd></div>
+    <div><dt>Graph</dt><dd>${esc(D.meta.package)}, ${esc(COMMIT)}<br>${esc(made)}${run?.stale ? '<br>pencil was written against another run of this data' : ''}</dd></div>
+    <div><dt>Marks</dt><dd>${plural(ink, 'mark')} in ink${lost ? `, ${lost} not in this dataset` : ''}<br>${plural(typed, 'number')} typed in pencil</dd></div>
+    ${keep ? `<div class="tb-act">${keep}</div>` : ''}</dl>
+    ${log.length ? `<details class="tb-log"><summary>What the agent did: ${plural(log.length, 'step')}</summary><ol>${log.map(e => `<li class="${e.refused ? 'refused' : ''}">${esc(e.text)}</li>`).join('')}</ol></details>` : ''}`;
+}
+function renderIndex() {
+  $('#index').innerHTML = S.sheets.map(s => `<li><button data-sheet="${esc(s.id)}" aria-current="${s === S.current}"><span class="no">${s.no}</span><span><b>${esc(s.title)}</b><small>${s.builtin ? 'drawn by the page' : S.running && s.runs.includes(S.running) ? 'being drawn' : (s.kept ? 'kept, ' : '') + plural(s.blocks.length, 'piece') + (s.from != null ? ', from sheet ' + s.from : '')}</small></span></button></li>`).join('');
+}
+function renderStatus() {
+  const run = S.running, last = S.last, focus = S.focus && byId.has(S.focus) ? `<span>About <span class="about">${nameHtml(S.focus)}</span> <button class="linkish" data-unfocus>clear</button></span>` : '';
+  $('#status').innerHTML = run ? `<span>${esc(run.status)}</span><span>${Math.round((Date.now() - run.started) / 1000)} s, ${plural(run.lookups, 'lookup')}</span>`
+    : (last?.error ? `<span class="err">${esc(last.error)}</span>` : last && !last.state?.sheet && last.reply ? `<span>${esc(last.reply)}</span>` : '') + focus;
+  $('#ask-in').disabled = !AGENT || !!run; $('#ask button').disabled = !AGENT || !!run;
+  if (run && S.current?.runs.includes(run)) renderSheet(true);
+}
+
+/* ---------- a card for any node on the sheet ---------- */
+function closeCard() { $('#card').hidden = true; }
+function openCard(id, anchor) {
+  const n = byId.get(id), card = $('#card'); if (!n) return;
+  const t = cell(id, 'tests'), l = cell(id, 'live');
+  const facts = [];
+  if (n.file) facts.push(['File', esc(n.file) + (n.line_start ? `, lines ${n.line_start} to ${n.line_end}` : '')]);
+  if (t) facts.push(['Tests', `<span class="pen-tests-ink">${plural(t.calls, 'call')}, ${nf.format(t.errors)} raised</span>`]);
+  else if (n.kind === 'function') facts.push(['Tests', 'no test request ran it']);
+  if (l) facts.push(['Live', `<span class="pen-live-ink">${plural(l.calls, 'call')}, ${nf.format(l.errors)} raised${l.p95_ms != null ? ', p95 ' + ms(l.p95_ms) : ''}</span>`]);
+  const name = n.kind === 'route' ? n.name : id;
+  const questions = n.kind === 'route' ? [`Walk me through ${name}.`, `Where does ${name} spend its time, and what can make it fail?`]
+    : n.kind === 'function' || n.kind === 'class' ? [`What does ${name} do? Show the lines that matter.`, `What calls ${name}, and what would a change to it touch?`]
+    : [`What is ${name} for, and what depends on it?`, `Which requests go through ${name}?`];
+  card.innerHTML = `<button class="x" aria-label="Close">&times;</button><h3>${nameHtml(id)}</h3><p class="kind">${esc(n.kind)}${n.layer ? ' in ' + esc(layerName(n.layer)) : ''}${n.kind === 'route' ? '' : ', ' + esc(id)}</p>
+    ${n.title || n.summary ? `<p class="sum">${n.title ? `<strong>${esc(n.title)}.</strong> ` : ''}${esc(n.summary || '')}</p>` : ''}
+    ${facts.length ? `<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}
+    <div class="qs">${questions.map(q => `<button data-q="${esc(q)}" ${AGENT && !S.running ? '' : 'disabled'}>${esc(q)}</button>`).join('')}<button data-about="${esc(id)}" ${AGENT ? '' : 'disabled'}>Ask something else about it</button></div>`;
+  card.hidden = false; card.dataset.id = id;
+  const r = anchor.getBoundingClientRect(), w = card.offsetWidth;
+  card.style.left = Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - w - 12)) + 'px';
+  card.style.top = (r.bottom + scrollY + 8 + card.offsetHeight > scrollY + innerHeight - 110 && r.top > card.offsetHeight + 20 ? r.top + scrollY - card.offsetHeight - 8 : r.bottom + scrollY + 8) + 'px';
+}
+document.addEventListener('click', e => {
+  const card = $('#card');
+  if (e.target.closest('#card .x')) return closeCard();
+  const q = e.target.closest('#card [data-q]'); if (q) return ask(q.dataset.q, card.dataset.id);
+  const about = e.target.closest('#card [data-about]'); if (about) { S.focus = about.dataset.about; closeCard(); renderStatus(); $('#ask-in').focus(); return; }
+  const ref = e.target.closest('o-ref[data-node], [data-ref], .plate');
+  if (ref && !ref.closest('#card')) { e.stopPropagation(); return openCard(ref.dataset.node, ref); }
+  const again = e.target.closest('o-ask'); if (again) return ask(again.getAttribute('q'));
+  if (!e.target.closest('#card')) closeCard();
+  const pick = e.target.closest('[data-sheet]'); if (pick) show(S.sheets.find(s => s.id === pick.dataset.sheet));
+  if (e.target.closest('[data-unfocus]')) { S.focus = null; renderStatus(); }
+  if (e.target.closest('[data-keep]')) keep();
+}, true);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeCard(); HL.held = []; light([]); for (const b of $$('.beat.on')) b.classList.remove('on'); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('o-ref, o-ask, .fan-item, .fan-core')) { e.preventDefault(); e.target.click(); }
+  if (e.key === '/' && !e.target.matches?.('textarea, input')) { e.preventDefault(); $('#ask-in').focus(); }
+});
+const tip = $('#tip');
+function showTip(e) { const t = e.target.closest?.('[data-tip], .typed'); if (!t) { tip.hidden = true; return; }
+  tip.textContent = t.dataset.tip || 'Typed by the agent. The graph did not supply this number.'; tip.hidden = false;
+  const r = t.getBoundingClientRect(); tip.style.left = Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - tip.offsetWidth - 12)) + 'px'; tip.style.top = r.bottom + scrollY + 6 + 'px'; }
+document.addEventListener('mouseover', showTip); document.addEventListener('focusin', showTip); document.addEventListener('focusout', () => { tip.hidden = true; });
+
+async function keep() {
+  const sheet = S.current, run = sheet.runs.at(-1);
+  const res = await fetch('sheets', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runId: run.id }) }).catch(() => null);
+  if (res?.ok) sheet.kept = true; else run.error = 'Could not keep the sheet. The server only holds runs from its current session.';
+  renderSheet(false); renderIndex();
+}
+$('#ask').addEventListener('submit', e => { e.preventDefault(); const q = $('#ask-in').value.trim(); if (q && AGENT && !S.running) { $('#ask-in').value = ''; ask(q); } });
+$('#ask-in').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#ask').requestSubmit(); } });
+$('#ask-in').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; });
+
+/* ---------- sheet 0: drawn by the page from the same vocabulary, so there is something to click before the first question ---------- */
+function firstSheet() {
+  const busiest = D.routes.map(r => ({ r, c: cell('route:' + r, 'tests') })).filter(x => x.c).sort((a, b) => b.c.calls - a.c.calls)[0]?.r;
+  const hasLive = D.routes.some(r => cell('route:' + r, 'live')?.p95_ms != null);
+  const ask = (q, label) => `<o-ask q="${esc(q)}">${esc(label)}</o-ask>`;
+  const starts = [
+      busiest && ask(`Walk me through ${busiest}.`, `Walk me through ${busiest}`),
+      D.findings.violations.length && ask('Where does the code break its own layer contract, and what is the import for?', 'Where does the architecture leak?'),
+      D.findings.runtime_only.length && ask('Some calls only show up at runtime. Which ones, and why can the source not see them?', 'What can only the traces see?'),
+      D.findings.never_ran.length && ask('Which code never runs, and which of it is safe to delete?', 'What code never runs?'),
+      hasLive && ask('Where is the time going in live traffic, and what is failing?', 'Where is the time going in live traffic?'),
+  ].filter(Boolean).join('');
+  const blocks = [
+    { width: 'wide', html: '<o-stack></o-stack>' },
+    { width: 'narrow', html: `<h3>What the graph already knows</h3>
+      <p><o-count of="modules"></o-count> modules, <o-count of="functions"></o-count> functions and <o-count of="routes"></o-count> routes, read three ways: from the source, from the calls the test suite made, and from live traffic.</p>
+      <p>The three do not agree everywhere. <o-count of="violations"></o-count> import breaks the layer contract. <o-count of="runtime_only"></o-count> calls ran in tests with no call in the source behind them. <o-count of="static_only"></o-count> calls in the source never ran. <o-count of="never_ran"></o-count> functions were never reached by a test request.</p>
+      <p>Click any name in ink to ask about it. Point at it to see where else it is drawn.</p>
+      <h4>Places to start</h4><p>${starts}</p>` },
+    { width: 'half', html: '<o-bars of="routes" pen="tests" field="raised"></o-bars>' },
+    { width: 'half', html: hasLive ? '<o-bars of="routes" pen="live" field="p95"></o-bars>' : '<o-ledger of="never_ran"></o-ledger>' },
+  ].map((b, i) => ({ id: 'p' + i, ...b }));
+  return { id: 'sheet-0', no: 0, builtin: true, runs: [], revisions: [], blocks, title: `${D.meta.package} on one sheet`,
+    lede: (byId.get(D.meta.package)?.summary || 'One Python package, read from its source, its tests and its live traffic.').split(/(?<=\.)\s/)[0] };
+}
+
+for (const [name, cls] of Object.entries({ 'o-ref': ORef, 'o-num': ONum, 'o-count': OCount, 'o-ask': OAsk, 'o-path': OPath, 'o-stack': OStack, 'o-source': OSource, 'o-fan': OFan, 'o-ledger': OLedger, 'o-bars': OBars, 'o-steps': OSteps })) customElements.define(name, cls);
+document.body.append(el(`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${[['import', 'var(--ink)'], ['tests', 'var(--tests)'], ['violation', 'var(--red)'], ['implements', 'var(--ink)']].map(([k, c]) => `<marker id="tip-${k}" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('')}</defs></svg>`));
+const COMMIT = /^[0-9a-f]{7,}$/.test(D.meta.commit || '') ? 'at ' + D.meta.commit.slice(0, 7) : 'working tree, not committed';
+$('#dataset').textContent = `${D.meta.package}, ${COMMIT}`;
+S.sheets.push(firstSheet());
+for (const rec of window.OBSERVER_PLOTTER_RUNS || []) {
+  const run = newRun(rec.runId, rec.question, true); run.model = rec.model; run.stale = rec.graph !== GRAPH_STAMP;
+  for (const ev of rec.events) onEvent(run, ev, false);
+  const sheet = S.sheets.find(s => s.runs.includes(run)); if (sheet) sheet.kept = true;
+}
+show(S.sheets[0]); renderStatus();
+if (AGENT) fetch('model').then(r => r.json()).then(m => { S.model = m.model; }).catch(() => {});
+if (document.fonts?.ready) document.fonts.ready.then(() => { for (const fig of $$('#sheet .fig')) fig.redraw?.(); });
+</script>
+</body>
+</html>

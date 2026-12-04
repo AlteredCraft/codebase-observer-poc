@@ -1,6 +1,6 @@
 """pytest plugin that turns a test run into the synthetic-trace layer.
 
-    pytest -p observer.pytest_plugin --observe-package relay --observe-src src --observe-db graph.db
+    pytest -p observer.pytest_plugin --observe-package todo --observe-src src --observe-db graph.db
 """
 
 from pathlib import Path

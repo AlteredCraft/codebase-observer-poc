@@ -1,7 +1,7 @@
 [project]
 name = "codebase-observer-poc"
 version = "0.1.0"
-description = "POC: a layered code graph (static + runtime + LLM labels) with a drill-down view, over a sample webhook relay app"
+description = "POC: a layered code graph (static + runtime + LLM labels) with a drill-down view, over a sample todo app"
 requires-python = ">=3.13"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -22,7 +22,7 @@ dependencies = [
 ]
 
 [project.scripts]
-relay = "relay.bootstrap:main"
+todo = "todo.bootstrap:main"
 observer = "observer.cli:main"
 
 [build-system]
@@ -30,7 +30,7 @@ requires = ["uv_build>=0.11.30,<0.12.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = ["relay", "observer"]
+module-name = ["todo", "observer"]
 
 [dependency-groups]
 dev = [
@@ -47,14 +47,14 @@ mocks = [
 testpaths = ["tests"]
 
 [tool.importlinter]
-root_package = "relay"
+root_package = "todo"
 
 [[tool.importlinter.contracts]]
-name = "Relay layers"
+name = "Todo layers"
 type = "layers"
 layers = [
-    "relay.bootstrap",
-    "relay.api | relay.adapters",
-    "relay.services",
-    "relay.domain",
+    "todo.bootstrap",
+    "todo.api | todo.adapters",
+    "todo.services",
+    "todo.domain",
 ]
