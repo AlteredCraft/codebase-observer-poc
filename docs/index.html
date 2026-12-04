@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A visual guide to Observer Plotter: an agent composes a one-off page for each question about a codebase, with every figure and number bound to the code graph and checked before it is shown.">
+<meta name="color-scheme" content="light">
+<title>Observer Plotter Guide</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow+Semi+Condensed:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap">
+<style>
+/* Layout: one paper sheet on the cutting-mat desk, the same single look as the product it explains.
+   The guide's own sentences are set in the pencil face; anything taken from the product is set in the ink face.
+   Screenshots are captured at 2x and open in a pan-and-zoom viewer, because their text is the content. */
+:root {
+  color-scheme: light;
+  --mat: #22403a; --mat-2: #1a322d; --mat-ink: #e3ece7; --mat-dim: #a3b8b0;
+  --paper: #fbfbf7; --paper-2: #f1f2ec; --rule: #cdd2ca;
+  --ink: #17233a; --ink-2: #3d4963;
+  --pencil: #3f4650; --pencil-2: #747b85;
+  --tests: #1f5ad6; --live: #0a7c5a; --red: #c9283a; --hi: #ffe566;
+  --f-ink: 'Barlow Semi Condensed', 'Arial Narrow', Arial, sans-serif;
+  --f-title: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
+  --f-pencil: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --f-code: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--mat);
+  background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px);
+  background-size: 28px 28px;
+  color: var(--ink); font: 400 19px/1.55 var(--f-pencil);
+}
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--tests); outline-offset: 2px; }
+
+.desk { padding-block: 28px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.sheet { max-width: 1160px; margin: 0 auto; background: var(--paper); padding: 14px; box-shadow: 0 18px 40px rgba(0,0,0,.35); }
+.frame { border: 2px solid var(--ink); padding: clamp(18px, 4vw, 44px); display: flex; flex-direction: column; gap: clamp(44px, 6vw, 72px); }
+
+header.top { display: flex; flex-direction: column; gap: 14px; border-bottom: 2px solid var(--ink); padding-bottom: 26px; }
+.kicker { font: 500 16px/1.3 var(--f-ink); color: var(--ink-2); margin: 0; }
+h1 { font: 600 clamp(44px, 7vw, 76px)/.95 var(--f-title); margin: 0; text-wrap: balance; }
+.lede { font: italic 400 clamp(21px, 2.4vw, 26px)/1.4 var(--f-pencil); color: var(--pencil); margin: 0; max-width: 34em; text-wrap: pretty; }
+.contents { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 0; padding: 0; list-style: none; font: 500 16px/1.3 var(--f-ink); }
+a { color: var(--ink); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+a:hover { color: var(--tests); }
+
+section { display: flex; flex-direction: column; gap: 18px; min-width: 0; scroll-margin-top: 16px; }
+h2 { font: 600 clamp(30px, 4vw, 40px)/1.05 var(--f-title); margin: 0; text-wrap: balance; }
+h3 { font: 600 20px/1.25 var(--f-ink); margin: 0; }
+p { margin: 0; max-width: 66ch; color: var(--pencil); text-wrap: pretty; }
+p strong, li strong { color: var(--ink); font-weight: 600; }
+.ink { font-family: var(--f-ink); color: var(--ink); font-weight: 500; }
+code { font: 400 .8em var(--f-code); background: var(--paper-2); padding: 1px 5px; color: var(--ink); }
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+figcaption, .cap { font: 400 16px/1.4 var(--f-ink); color: var(--ink-2); max-width: 80ch; margin: 0; }
+.cap { font-weight: 600; margin-bottom: 8px; }
+
+/* ---- the sheet explorer ---- */
+.explorer { display: flex; flex-direction: column; border: 2px solid var(--ink); background: var(--mat); min-width: 0; }
+.viewer { position: relative; overflow: hidden; background: var(--mat); line-height: 0; touch-action: pan-y; }
+.stage { position: relative; width: 100%; transform-origin: 0 0; }
+.stage > img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+.js .viewer { height: clamp(340px, 72vh, 700px); cursor: grab; }
+.js .viewer.zoomed { touch-action: none; }
+.js .viewer.dragging { cursor: grabbing; }
+.js .viewer .stage, .lb-view .stage { position: absolute; left: 0; top: 0; will-change: transform; }
+.stage.anim { transition: transform .55s cubic-bezier(.3, 0, .2, 1); }
+.pin, .key-n {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%; padding: 0;
+  background: var(--hi); color: var(--ink); border: 1.5px solid var(--ink);
+  font: 600 16px/1 var(--f-ink); font-variant-numeric: tabular-nums; flex: none;
+}
+.pin { position: absolute; transform: translate(-50%, -50%) scale(var(--inv, 1)); box-shadow: 0 1px 5px rgba(0,0,0,.4); cursor: pointer; transition: background .15s; }
+.pin.on { background: var(--ink); color: var(--hi); border-color: var(--hi); }
+.vbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 20px; align-items: center; padding: 12px 14px; background: var(--paper); border-top: 2px solid var(--ink); }
+.vnow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; min-height: 3.2em; }
+.vnow b { display: block; font: 600 19px/1.25 var(--f-ink); color: var(--ink); }
+.vnow span.d { display: block; font: 400 18px/1.4 var(--f-pencil); color: var(--pencil); }
+.vbtns { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.btn { font: 600 16px/1 var(--f-ink); padding: 10px 13px; background: var(--paper); color: var(--ink); border: 1.5px solid var(--ink); cursor: pointer; border-radius: 0; min-width: 40px; }
+.btn:hover:not(:disabled) { background: var(--hi); }
+.btn.solid { background: var(--ink); color: var(--paper); }
+.btn.solid:hover:not(:disabled) { background: var(--tests); border-color: var(--tests); }
+.btn:disabled { opacity: .4; cursor: default; }
+.no-js-note { display: none; }
+html:not(.js) .vbar { display: none; }
+
+.key { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 6px 20px; }
+.key button { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; text-align: left; background: none; border: 1px solid transparent; padding: 8px; cursor: pointer; color: var(--pencil); font: 400 18px/1.45 var(--f-pencil); }
+.key button:hover { border-color: var(--rule); background: var(--paper-2); }
+.key button[aria-current="true"] { border-color: var(--ink); background: #fff9d6; }
+.key b { display: block; font: 600 18px/1.3 var(--f-ink); color: var(--ink); }
+
+/* ---- pens ---- */
+.pens { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); border: 1px solid var(--ink); }
+.pen { padding: 14px 16px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pen i { display: block; height: 0; border-top: 4px solid var(--c); width: 44px; }
+.pen.dotted i { border-top: 3px dotted var(--c); }
+.pen b { font: 600 18px/1.2 var(--f-ink); color: var(--c); }
+.pen span { font: 400 16px/1.4 var(--f-ink); color: var(--ink-2); }
+.sample { font: 400 21px/1.5 var(--f-pencil); color: var(--pencil); border-left: 2px dotted var(--pencil-2); padding-left: 16px; max-width: 34em; }
+.sample .n { font: 600 .92em var(--f-ink); border-bottom: 2px solid currentColor; }
+.sample .typed { border-bottom: 2px dotted var(--pencil-2); }
+
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px; align-items: start; }
+.pair > * { min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+pre { margin: 0; font: 400 14px/1.6 var(--f-code); background: var(--ink); color: #e4eaf5; padding: 16px 18px; overflow-x: auto; white-space: pre; }
+pre .el { color: var(--hi); }
+pre .tx { color: #b9c3d6; }
+pre.refusal { background: var(--paper-2); color: var(--ink); border-left: 4px solid var(--red); white-space: pre-wrap; }
+
+/* zoomable pictures */
+.zoom { display: block; position: relative; padding: 10px; border: 1px solid var(--rule); background: var(--paper); line-height: 0; cursor: zoom-in; max-width: 100%; }
+.zoom img { display: block; max-width: 100%; height: auto; }
+.zoom::after, .win::after { content: 'Enlarge'; position: absolute; right: 6px; bottom: 6px; font: 600 13px/1 var(--f-ink); background: var(--ink); color: var(--paper); padding: 5px 7px; opacity: 0; transition: opacity .15s; }
+.zoom:hover::after, .zoom:focus-visible::after, .win:hover::after, .win:focus-visible::after { opacity: 1; }
+@media (hover: none) { .zoom::after, .win::after { opacity: .85; } }
+
+.diagram { border: 1px solid var(--rule); padding: 8px; overflow-x: auto; }
+.diagram svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--ink); font-family: var(--f-ink); }
+
+.thumbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 22px; }
+.thumb { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.win { display: block; position: relative; aspect-ratio: 4 / 5; overflow: hidden; border: 1.5px solid var(--ink); background: var(--paper); padding: 0; cursor: zoom-in; width: 100%; }
+.win img { display: block; width: 122.3%; max-width: none; margin-left: -22.3%; height: auto; }
+.thumb q { font: italic 400 18px/1.35 var(--f-pencil); color: var(--pencil); quotes: none; }
+.thumb b { font: 600 17px/1.25 var(--f-ink); }
+.thumb span { font: 400 16px/1.35 var(--f-ink); color: var(--ink-2); }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--ink); }
+table { border-collapse: collapse; width: 100%; min-width: 800px; font: 400 16.5px/1.4 var(--f-ink); color: var(--ink); }
+th, td { text-align: left; vertical-align: top; padding: 11px 14px; border-bottom: 1px solid var(--rule); border-right: 1px solid var(--rule); }
+thead th { font-weight: 600; background: var(--paper-2); border-bottom: 1px solid var(--ink); }
+tbody th { font-weight: 600; width: 19%; }
+td.us, th.us { background: #fff9d6; }
+tr:last-child > * { border-bottom: 0; } tr > *:last-child { border-right: 0; }
+
+ul.plain { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 8px; max-width: 68ch; color: var(--pencil); }
+.run pre { background: var(--paper-2); color: var(--ink); border: 1px solid var(--rule); }
+footer { font: 400 16px/1.45 var(--f-ink); color: var(--ink-2); border-top: 2px solid var(--ink); padding-top: 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 28px; }
+footer b { display: block; font-weight: 600; color: var(--ink); }
+
+/* ---- lightbox ---- */
+dialog.lb { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--mat-2); color: var(--mat-ink); overflow: hidden; }
+dialog.lb[open] { display: flex; flex-direction: column; }
+dialog.lb::backdrop { background: var(--mat-2); }
+.lb-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 10px 14px; padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); background: var(--paper); color: var(--ink); border-bottom: 2px solid var(--ink); }
+.lb-title { font: 600 18px/1.25 var(--f-ink); margin: 0; min-width: 0; flex: 1 1 200px; color: var(--ink); max-width: none; }
+.lb-view { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; }
+.lb-view.dragging { cursor: grabbing; }
+.lb-view img { display: block; user-select: none; -webkit-user-drag: none; max-width: none; }
+.lb-hint { font: 400 15px/1.3 var(--f-ink); color: var(--mat-dim); margin: 0; padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); text-align: center; max-width: none; }
+
+@media (max-width: 640px) {
+  body { font-size: 18px; }
+  .vbar { grid-template-columns: minmax(0, 1fr); }
+  .vbtns { justify-content: flex-start; }
+  .js .viewer { height: clamp(300px, 58vh, 520px); }
+}
+@media (prefers-reduced-motion: reduce) { .stage.anim { transition: none; } }
+</style>
+</head>
+<body>
+<div class="desk"><div class="sheet"><div class="frame">
+
+<header class="top">
+  <p class="kicker">A guide to the showcase demo of <a href="https://github.com/AlteredCraft/codebase-observer-poc">codebase-observer-poc</a>, drawn on its todo sample app</p>
+  <h1>Observer Plotter</h1>
+  <p class="lede">You ask a question about a codebase. An agent composes a one-off page that answers it. Every figure and number on that page is read from the code graph, every sentence is the agent's own, and the page shows you which is which.</p>
+  <ul class="contents">
+    <li><a href="#read">Read one sheet</a></li>
+    <li><a href="#pens">Ink and pencil</a></li>
+    <li><a href="#writes">What the agent writes</a></li>
+    <li><a href="#check">How a piece is checked</a></li>
+    <li><a href="#sheets">Four sheets</a></li>
+    <li><a href="#different">What is different</a></li>
+    <li><a href="#limits">Limits</a></li>
+  </ul>
+</header>
+
+<section id="read">
+  <h2>One sheet, read closely</h2>
+  <p>This is the sheet the agent drew for the question <span class="ink">What happens when I complete a task?</span> Nobody designed this layout in advance. The agent chose a request path, a source excerpt, a short explanation and three follow-up questions, and placed them. Step through the ten numbered parts, or drag and zoom the picture yourself.</p>
+  <div class="explorer">
+    <div class="viewer" id="viewer" tabindex="0" role="group" aria-label="Zoomable picture of the sheet Completing a todo. Arrow keys step through the numbered parts.">
+      <div class="stage" id="stage">
+        <img src="img/sheet-1.webp" width="1360" height="1601" alt="A Plotter sheet titled Completing a todo, with a sheet index on the left, a request path figure, a source excerpt, a paragraph of explanation, follow-up questions and a title block." draggable="false">
+        <button class="pin" data-n="1" style="left:20.7%;top:9.1%" aria-label="Part 1: title and summary">1</button>
+        <button class="pin" data-n="2" style="left:20.7%;top:26.2%" aria-label="Part 2: a figure bound to the graph">2</button>
+        <button class="pin" data-n="3" style="left:76.9%;top:20.5%" aria-label="Part 3: numbers in ink">3</button>
+        <button class="pin" data-n="4" style="left:95%;top:30.7%" aria-label="Part 4: margin notes">4</button>
+        <button class="pin" data-n="5" style="left:20.7%;top:51.2%" aria-label="Part 5: source excerpt">5</button>
+        <button class="pin" data-n="6" style="left:56.8%;top:48.6%" aria-label="Part 6: prose with bound values">6</button>
+        <button class="pin" data-n="7" style="left:20.7%;top:78.7%" aria-label="Part 7: follow-up questions">7</button>
+        <button class="pin" data-n="8" style="left:20.7%;top:91.6%" aria-label="Part 8: title block">8</button>
+        <button class="pin" data-n="9" style="left:15.4%;top:11.9%" aria-label="Part 9: sheet index">9</button>
+        <button class="pin" data-n="10" style="left:9.3%;top:47.6%" aria-label="Part 10: the pens">10</button>
+      </div>
+    </div>
+    <div class="vbar">
+      <div class="vnow" id="vnow" aria-live="polite"><span class="key-n" id="vnum">i</span><div><b id="vtitle">The whole sheet</b><span class="d" id="vdesc">Ten parts are numbered. Press Next to visit them in order, or click a number on the picture.</span></div></div>
+      <div class="vbtns">
+        <button class="btn" id="vprev" type="button">Previous</button>
+        <button class="btn solid" id="vnext" type="button">Next</button>
+        <button class="btn" id="vfit" type="button">Whole sheet</button>
+        <button class="btn" id="vout" type="button" aria-label="Zoom out">&minus;</button>
+        <button class="btn" id="vin" type="button" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+  </div>
+  <p class="cap" style="font-weight:400;margin:0">Sheet 1 of the kept set, as it replays from the repository with no server and no model call. Drag to move the picture. Pinch, or hold Ctrl and scroll, to zoom.</p>
+  <ol class="key" id="key">
+    <li><button type="button" data-n="1"><span class="key-n">1</span><span><b>Title and summary</b>Written by the agent. Serif italic is the agent's voice everywhere on a sheet.</span></button></li>
+    <li><button type="button" data-n="2"><span class="key-n">2</span><span><b>A figure bound to the graph</b>The agent named a route and eleven functions on it. The page drew the lanes, arrows, port diamonds and call counts from the graph.</span></button></li>
+    <li><button type="button" data-n="3"><span class="key-n">3</span><span><b>Numbers in ink</b>Blue counts were recorded while the tests ran. Red marks calls that raised. The agent did not type these.</span></button></li>
+    <li><button type="button" data-n="4"><span class="key-n">4</span><span><b>Margin notes</b>The agent's comment on one row, joined to it by a leader line. The note is pencil, the row it points at is ink.</span></button></li>
+    <li><button type="button" data-n="5"><span class="key-n">5</span><span><b>Source excerpt</b>The agent chose the function, the line range and which lines to mark. The text is read from the file.</span></button></li>
+    <li><button type="button" data-n="6"><span class="key-n">6</span><span><b>Prose with bound values</b>The sentences are the agent's. Each underlined number and name inside them is looked up when the page draws.</span></button></li>
+    <li><button type="button" data-n="7"><span class="key-n">7</span><span><b>Follow-up questions</b>Proposed by the agent. One click asks it, and the answer is a new sheet or a revision of this one.</span></button></li>
+    <li><button type="button" data-n="8"><span class="key-n">8</span><span><b>Title block</b>What was asked, which model drew it, which graph it was drawn from, how many pieces were refused, and a count of ink marks against typed numbers.</span></button></li>
+    <li><button type="button" data-n="9"><span class="key-n">9</span><span><b>Sheet index</b>Each question adds a sheet. Kept sheets are saved in the repository and reopen without the agent.</span></button></li>
+    <li><button type="button" data-n="10"><span class="key-n">10</span><span><b>The pens</b>The legend for how to read every mark. It is the next section.</span></button></li>
+  </ol>
+</section>
+
+<section id="pens">
+  <h2>Ink and pencil</h2>
+  <p>A sheet has two kinds of mark. <strong>Ink</strong> is anything bound to a node in the code graph: the page draws it from data, and the agent only said which node and which measurement. <strong>Pencil</strong> is the agent's own wording. Ink comes in four colours by where the fact was measured.</p>
+  <div class="pens">
+    <div class="pen" style="--c: var(--ink)"><i></i><b>Ink, dark</b><span>Read from the source: names, files, lines, layers, imports.</span></div>
+    <div class="pen" style="--c: var(--tests)"><i></i><b>Ink, blue</b><span>Recorded while the test suite ran: which calls happened and how often.</span></div>
+    <div class="pen" style="--c: var(--live)"><i></i><b>Ink, green</b><span>Measured in live traffic: calls, failures, 95th percentile time.</span></div>
+    <div class="pen" style="--c: var(--red)"><i></i><b>Ink, red</b><span>Breaks a layer rule, or raised an exception.</span></div>
+    <div class="pen dotted" style="--c: var(--pencil)"><i></i><b>Pencil</b><span>The agent's own words. Not checked against anything.</span></div>
+  </div>
+  <div class="pair">
+    <div>
+      <p class="cap">From the reminders sheet: green numbers are live measurements</p>
+      <button type="button" class="zoom" data-src="img/prose4.webp" data-w="467" data-h="257" data-title="From the reminders sheet: green numbers are live measurements"><img src="img/prose4.webp" width="467" height="257" alt="A paragraph from a sheet in which five timing values are underlined in green." loading="lazy"></button>
+    </div>
+    <div class="stack">
+      <p>If the agent types a number instead of binding it, the page still shows it, with a dotted underline, and counts it in the title block. A reader can see at a glance how much of a sheet rests on the graph.</p>
+      <p class="sample">The push channel sleeps <span class="typed">80–250</span> ms on every send, and the route's p95 is <span class="n" style="color:var(--live)">6,001 ms</span>.</p>
+      <p>Both values are on the reminders sheet; they are put in one sentence here to show the difference. The first was read by the agent from a line of code and typed. The second is bound to the live measurement for the route.</p>
+    </div>
+  </div>
+</section>
+
+<section id="writes">
+  <h2>What the agent writes, and what you see</h2>
+  <p>The agent does not send finished pixels and does not send numbers. It writes ordinary HTML for its own wording and layout, and inside it places small elements that name something in the graph. This is one paragraph of the sheet above, exactly as the agent wrote it.</p>
+  <div class="pair">
+    <div>
+      <p class="cap">Written by the agent</p>
+<pre><span class="tx">&lt;h3&gt;Reading the numbers&lt;/h3&gt;
+&lt;p&gt;In tests the route ran</span>
+<span class="el">&lt;o-num of="todo.services.todos.TodoService.complete"
+       pen="tests" field="calls"
+       route="POST /todos/{todo_id}/complete"&gt;&lt;/o-num&gt;</span>
+<span class="tx">times and</span>
+<span class="el">&lt;o-num of="todo.services.todos.TodoService.complete"
+       pen="tests" field="raised"
+       route="POST /todos/{todo_id}/complete"&gt;&lt;/o-num&gt;</span>
+<span class="tx">raised. Most of those were deliberate unknown ids:</span>
+<span class="el">&lt;o-ref id="todo.domain.errors.NotFound.__init__"&gt;&lt;/o-ref&gt;</span>
+<span class="tx">ran</span>
+<span class="el">&lt;o-num of="todo.domain.errors.NotFound.__init__"
+       pen="tests" field="calls"
+       route="POST /todos/{todo_id}/complete"&gt;&lt;/o-num&gt;</span>
+<span class="tx">times, and the rest were already-done conflicts.&lt;/p&gt;</span></pre>
+    </div>
+    <div class="stack">
+      <div>
+        <p class="cap">Drawn by the page</p>
+        <button type="button" class="zoom" data-src="img/prose1.webp" data-w="467" data-h="208" data-title="Drawn by the page"><img src="img/prose1.webp" width="467" height="208" alt="The same paragraph rendered: In tests the route ran 26 times and 19 raised." loading="lazy"></button>
+      </div>
+      <p>There is no 26, 19 or 18 in what the agent wrote. The page fills them in from the graph when it draws, so they cannot be mistyped, and they change when the graph is rebuilt.</p>
+    </div>
+  </div>
+  <p>The vocabulary is small: inline names and numbers, and seven figures (request path, layer stack, source excerpt, caller fan, findings list, bar chart, numbered steps). The agent can also draw a free sketch, which the page labels as unchecked.</p>
+</section>
+
+<section id="check">
+  <h2>How a piece reaches the page</h2>
+  <p>Every piece goes through a checker on the server before it is shown. The checker parses the HTML and looks up each binding in the same graph the agent read. A piece that fails is sent back to the agent with the reasons and never reaches the page.</p>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 960 330" role="img" aria-label="Flow: your question goes to the agent, which reads the code graph and writes a piece of HTML. A checker looks up every binding in the graph. A refused piece returns to the agent with reasons. A placed piece is sent to the page as a patch, and the page draws its figures from its own copy of the graph.">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+          <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c9283a"/></marker>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="16" y="120" width="124" height="64" fill="#fbfbf7"/>
+          <rect x="230" y="120" width="150" height="64" fill="#fbfbf7"/>
+          <rect x="490" y="120" width="150" height="64" fill="#fbfbf7"/>
+          <rect x="780" y="120" width="164" height="64" fill="#fbfbf7"/>
+          <rect x="360" y="262" width="150" height="52" fill="#f1f2ec"/>
+          <line x1="140" y1="152" x2="228" y2="152" marker-end="url(#ah)"/>
+          <line x1="380" y1="152" x2="488" y2="152" marker-end="url(#ah)"/>
+          <line x1="640" y1="152" x2="778" y2="152" marker-end="url(#ah)"/>
+          <line x1="305" y1="184" x2="388" y2="260" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+          <line x1="565" y1="184" x2="482" y2="260" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+          <path d="M510,288 H862 V186" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+        </g>
+        <path d="M565,120 C565,52 305,52 305,118" fill="none" stroke="#c9283a" stroke-width="1.8" marker-end="url(#ahr)"/>
+        <g fill="currentColor" font-size="17" font-weight="600" text-anchor="middle">
+          <text x="78" y="148">You</text>
+          <text x="305" y="148">Agent</text>
+          <text x="565" y="148">Checker</text>
+          <text x="862" y="148">Page</text>
+          <text x="435" y="294">Code graph</text>
+        </g>
+        <g fill="currentColor" font-size="14" text-anchor="middle">
+          <text x="78" y="169">ask a question</text>
+          <text x="305" y="169">writes one piece</text>
+          <text x="565" y="169">parses, looks up</text>
+          <text x="862" y="169">draws the figures</text>
+          <text x="184" y="142">question</text>
+          <text x="434" y="142">piece of HTML</text>
+          <text x="709" y="142">placed, as a patch</text>
+          <text x="302" y="232" text-anchor="end">reads before writing</text>
+          <text x="570" y="232" text-anchor="start">every binding</text>
+          <text x="690" y="280">the same graph, loaded by the page</text>
+        </g>
+        <text x="435" y="46" fill="#c9283a" font-size="14" font-weight="600" text-anchor="middle">refused, with the reasons</text>
+      </svg>
+    </div>
+    <figcaption>Dashed lines are reads of the code graph. The agent, the checker and the page all read the same one, so a name the agent uses, the check that it exists, and the number the page prints cannot drift apart.</figcaption>
+  </figure>
+  <div class="pair">
+    <div class="stack">
+      <h3>What the checker tests</h3>
+      <ul class="plain">
+        <li>Every tag and attribute is in the sheet vocabulary. Scripts and styles are not.</li>
+        <li>Every named function, module or route exists.</li>
+        <li>Every number exists in the layer it is asked from. A function that live traffic did not measure has no live number.</li>
+        <li>Every stop on a request path is on that route's recorded path.</li>
+        <li>Every source excerpt stays inside the lines of its file.</li>
+      </ul>
+    </div>
+    <div>
+      <p class="cap">A refusal, from the real checker, for a piece with four mistakes</p>
+<pre class="refusal">Not placed. Correct these and draw the piece again:
+- &lt;o-num&gt; of: no node 'todo.services.todos.TodoService.archive'; use search to find the id
+- todo.domain.views.apply_view was not measured in live traffic; live numbers exist for route handlers and functions instrumented by hand
+- &lt;o-path&gt; todo.adapters.notifier.SimulatedNotifier.send is not on the path of POST /todos/{todo_id}/complete; request_path lists what is
+- &lt;script&gt; is not part of the sheet vocabulary</pre>
+    </div>
+  </div>
+</section>
+
+<section id="sheets">
+  <h2>A different question gets a different sheet</h2>
+  <p>These are the four kept sheets about the todo app. The questions were asked the way a user of the app would ask them, not in code terms. The agent chose which route or finding each one was about. Open any of them to read it at full size.</p>
+  <div class="thumbs">
+    <div class="thumb"><button type="button" class="win" data-src="img/sheet-1.webp" data-w="1360" data-h="1601" data-title="Completing a todo" aria-label="Enlarge the sheet Completing a todo"><img src="img/sheet-1.webp" alt="" loading="lazy"></button><q>What happens when I complete a task?</q><b>Completing a todo</b><span>Request path, one source excerpt, an explanation.</span></div>
+    <div class="thumb"><button type="button" class="win" data-src="img/sheet-2.webp" data-w="1360" data-h="2177" data-title="How the Today view filters" aria-label="Enlarge the sheet How the Today view filters"><img src="img/sheet-2.webp" alt="" loading="lazy"></button><q>How does the Today view decide which tasks to show?</q><b>How the Today view filters</b><span>Request path and two source excerpts. It points out a call that only the traces can see.</span></div>
+    <div class="thumb"><button type="button" class="win" data-src="img/sheet-3.webp" data-w="1360" data-h="2254" data-title="One layer rule broken" aria-label="Enlarge the sheet One layer rule broken"><img src="img/sheet-3.webp" alt="" loading="lazy"></button><q>Does anything break the layer rules?</q><b>One layer rule broken</b><span>The layer stack with the offending import in red, the findings list, three source excerpts.</span></div>
+    <div class="thumb"><button type="button" class="win" data-src="img/sheet-4.webp" data-w="1360" data-h="2463" data-title="Why reminder sending drags" aria-label="Enlarge the sheet Why reminder sending drags"><img src="img/sheet-4.webp" alt="" loading="lazy"></button><q>Why is sending reminders slow, and where do they fail?</q><b>Why reminder sending drags</b><span>Request path, live timings in green, the two functions responsible.</span></div>
+  </div>
+</section>
+
+<section id="handles">
+  <h2>Everything on a sheet is a handle</h2>
+  <div class="pair">
+    <div class="stack">
+      <p>Click any name in ink and a card opens with what the graph knows about it and questions to ask next. Point at a name and the same function lights up in every figure on the sheet.</p>
+      <p>The box at the bottom takes a new question or an instruction to change the sheet on screen, such as adding a route beside the one shown. A revised sheet gets a revision letter.</p>
+      <p>While the agent works, each piece appears in grey as it is being written, then is drawn in ink once the checker has passed it. The first piece is on screen after about ten seconds.</p>
+      <button type="button" class="zoom" style="align-self:start" data-src="img/tray.webp" data-w="780" data-h="60" data-title="The ask box"><img src="img/tray.webp" width="780" height="60" alt="The ask box: Ask something new, or say how to change this sheet, with a Draw sheet button." loading="lazy"></button>
+    </div>
+    <div>
+      <p class="cap">The card for one function</p>
+      <button type="button" class="zoom" style="display:inline-block" data-src="img/card.webp" data-w="341" data-h="344" data-title="The card for one function"><img src="img/card.webp" width="341" height="344" alt="A card for NotFound.__init__ showing its file, its test call count and three questions to ask." loading="lazy"></button>
+    </div>
+  </div>
+</section>
+
+<section id="different">
+  <h2>What is different about it</h2>
+  <p>Compared with the three usual ways of answering a question about code with a model. The comparison is with these patterns as they are commonly built, not a survey of every tool.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th></th><th>A chat answer</th><th>A fixed view the agent steers</th><th>UI the model generates freely</th><th class="us">A Plotter sheet</th></tr></thead>
+      <tbody>
+        <tr><th>Who decides what is on screen</th><td>The model, as text and code blocks.</td><td>A designer, once. The agent moves the camera and writes captions.</td><td>The model, per question.</td><td class="us">The agent, per question, from a small set of figures that know the graph.</td></tr>
+        <tr><th>Where a number comes from</th><td>The model types it.</td><td>The view reads it from data.</td><td>The model types it into markup or widget properties.</td><td class="us">The page reads it from the graph. The agent only names the function and the measurement.</td></tr>
+        <tr><th>What stops a wrong claim</th><td>Nothing structural.</td><td>The view cannot show what is not in the data, but it also cannot show anything it was not designed for.</td><td>Usually nothing structural.</td><td class="us">The server refuses any piece whose bindings the graph does not back. The agent's sentences are not checked, and are drawn differently so you know.</td></tr>
+        <tr><th>Can you tell fact from wording</th><td>No.</td><td>Mostly: the view is data, the caption is the model.</td><td>No.</td><td class="us">Yes, by pen, on every mark, with a count in the title block.</td></tr>
+        <tr><th>What happens when the code changes</th><td>The answer is stale.</td><td>The view updates. Saved captions may be stale.</td><td>The page is stale.</td><td class="us">A kept sheet stores bindings, not values. It redraws from the new graph, and the title block says the wording was written against an older one.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="limits">
+  <h2>What it does not do</h2>
+  <ul class="plain">
+    <li><strong>It does not check the agent's sentences.</strong> Pencil can be wrong. The design makes that visible, it does not prevent it.</li>
+    <li><strong>It does not check that a figure supports the sentence beside it.</strong> On one earlier sheet the agent placed a true chart of all routes next to text about three of them.</li>
+    <li><strong>Typed numbers are marked, not blocked.</strong> The four sheets here have 0, 4, 0 and 13 of them.</li>
+    <li><strong>The checker has not yet refused anything from a real model.</strong> In twelve real runs every piece passed. The refusal rules are covered by tests.</li>
+    <li><strong>A sheet takes 20 to 33 seconds</strong> and each question is a paid model call.</li>
+    <li><strong>It has only drawn small apps,</strong> of 32 and 33 modules. The request path shows calls in source order, because the traces record how often a call happened and not when.</li>
+  </ul>
+</section>
+
+<section class="run" id="run">
+  <h2>Run it</h2>
+  <p>Plotter is a design mock inside <a href="https://github.com/AlteredCraft/codebase-observer-poc">codebase-observer-poc</a>. Clone the repository and run these from its root. The first command needs Anthropic credentials and each question costs money. The four kept sheets replay with no model call. <a href="https://github.com/AlteredCraft/codebase-observer-poc/blob/main/mocks/README.md">The mocks README</a> has the full notes.</p>
+<pre>uv run --group mocks python mocks/plotter_server.py   # then open http://127.0.0.1:8767/plotter.html
+uv run --group mocks pytest mocks                     # 32 tests, no model calls</pre>
+</section>
+
+<footer>
+  <div><b>Subject</b>todo, a FastAPI and SQLite sample app with 14 routes</div>
+  <div><b>Drawn by</b>claude-opus-5-5, four kept sheets</div>
+  <div><b>Graph</b>source, test traces and live traffic, built 2026-11-30 (UTC)</div>
+  <div><b>Status</b>A design mock in an ideation-phase proof of concept</div>
+</footer>
+
+</div></div></div>
+
+<dialog class="lb" id="lb" aria-labelledby="lb-title">
+  <div class="lb-bar">
+    <p class="lb-title" id="lb-title"></p>
+    <div class="vbtns">
+      <button class="btn" id="lb-out" type="button" aria-label="Zoom out">&minus;</button>
+      <button class="btn" id="lb-in" type="button" aria-label="Zoom in">+</button>
+      <button class="btn" id="lb-width" type="button">Fit width</button>
+      <button class="btn" id="lb-all" type="button">Whole picture</button>
+      <button class="btn solid" id="lb-close" type="button">Close</button>
+    </div>
+  </div>
+  <div class="lb-view" id="lb-view"><div class="stage" id="lb-stage"><img id="lb-img" alt="" draggable="false"></div></div>
+  <p class="lb-hint">Drag or scroll to move. Pinch, double-click or use the buttons to zoom. Esc closes.</p>
+</dialog>
+
+<script>
+(() => {
+  document.documentElement.classList.add('js');
+  const $ = id => document.getElementById(id);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  class PanZoom {
+    constructor(view, stage, { wheelPans = false, max = 2.5 } = {}) {
+      Object.assign(this, { view, stage, wheelPans, max, w: 1, h: 1, s: 1, x: 0, y: 0, mode: { t: 'fit' } });
+      const pointers = new Map();
+      let start = null;
+      const local = e => { const r = view.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+      view.addEventListener('pointerdown', e => {
+        if (e.target.closest('button')) return;
+        pointers.set(e.pointerId, local(e));
+        if (pointers.size === 1) start = { ...local(e), px: this.x, py: this.y, moved: false };
+        else if (pointers.size === 2) { const [a, b] = [...pointers.values()]; start = { dist: Math.hypot(a.x - b.x, a.y - b.y), s: this.s }; }
+      });
+      view.addEventListener('pointermove', e => {
+        if (!pointers.has(e.pointerId) || !start) return;
+        pointers.set(e.pointerId, local(e));
+        if (pointers.size === 1 && start.px !== undefined) {
+          const p = local(e), dx = p.x - start.x, dy = p.y - start.y;
+          if (!start.moved && Math.hypot(dx, dy) < 4) return;
+          if (!start.moved) { start.moved = true; view.setPointerCapture(e.pointerId); view.classList.add('dragging'); }
+          this.mode = { t: 'free' };
+          this.set(this.s, start.px + dx, start.py + dy);
+        } else if (pointers.size === 2 && start.dist) {
+          const [a, b] = [...pointers.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+          this.zoomTo(start.s * dist / start.dist, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        }
+      });
+      const end = e => { pointers.delete(e.pointerId); view.classList.remove('dragging'); start = null; };
+      view.addEventListener('pointerup', end);
+      view.addEventListener('pointercancel', end);
+      view.addEventListener('wheel', e => {
+        const p = local(e);
+        if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.zoomTo(this.s * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)), p.x, p.y); }
+        else if (this.wheelPans) { e.preventDefault(); this.mode = { t: 'free' }; this.set(this.s, this.x - e.deltaX, this.y - e.deltaY); }
+      }, { passive: false });
+      view.addEventListener('dblclick', e => {
+        if (e.target.closest('button')) return;
+        const p = local(e);
+        if (this.s > this.max * .9) this.fit(true); else this.zoomTo(this.s * 1.8, p.x, p.y, true);
+      });
+      new ResizeObserver(() => this.relayout()).observe(view);
+    }
+    size(w, h) { this.w = w; this.h = h; this.stage.style.width = w + 'px'; this.stage.style.height = h + 'px'; }
+    get vw() { return this.view.clientWidth; }
+    get vh() { return this.view.clientHeight; }
+    get min() { return Math.min(this.vw / this.w, this.vh / this.h, 1); }
+    set(s, x, y, anim = false) {
+      s = clamp(s, this.min, Math.max(this.max, this.min));
+      const cw = this.w * s, ch = this.h * s;
+      x = cw <= this.vw ? (this.vw - cw) / 2 : clamp(x, this.vw - cw, 0);
+      y = ch <= this.vh ? (this.vh - ch) / 2 : clamp(y, this.vh - ch, 0);
+      Object.assign(this, { s, x, y });
+      this.stage.classList.toggle('anim', anim);
+      this.stage.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+      this.stage.style.setProperty('--inv', 1 / s);
+      this.view.classList.toggle('zoomed', s > this.min * 1.01);
+    }
+    fit(anim) { this.mode = { t: 'fit' }; this.set(this.min, 0, 0, anim); }
+    fitWidth(anim) { this.mode = { t: 'width' }; this.set(Math.min(this.vw / this.w, 1.25), 0, 0, anim); }
+    frame(r, anim, widthOnly = false) {
+      this.mode = { t: 'frame', r, widthOnly };
+      const pad = 18;
+      const fitted = widthOnly ? Math.min(this.vw / (r.w + 2 * pad), 1.3) : Math.min(this.vw / (r.w + 2 * pad), this.vh / (r.h + 2 * pad));
+      const s = clamp(fitted, Math.max(this.min, .8), this.max);
+      const x = r.w * s <= this.vw ? (this.vw - r.w * s) / 2 - r.x * s : pad - r.x * s;
+      const y = r.h * s <= this.vh ? (this.vh - r.h * s) / 2 - r.y * s : pad - r.y * s;
+      this.set(s, x, y, anim);
+    }
+    zoomTo(s, cx = this.vw / 2, cy = this.vh / 2, anim = false) {
+      this.mode = { t: 'free' };
+      s = clamp(s, this.min, Math.max(this.max, this.min));
+      const k = s / this.s;
+      this.set(s, cx - (cx - this.x) * k, cy - (cy - this.y) * k, anim);
+    }
+    relayout() {
+      const m = this.mode;
+      if (m.t === 'fit') this.fit(); else if (m.t === 'width') this.fitWidth(); else if (m.t === 'frame') this.frame(m.r, false, m.widthOnly); else this.set(this.s, this.x, this.y);
+    }
+  }
+
+  /* ---- the sheet explorer ---- */
+  const PARTS = [
+    [290, 60, 760, 135], [296, 238, 990, 492], [640, 300, 410, 150], [660, 470, 630, 225], [296, 758, 482, 455],
+    [800, 760, 490, 225], [296, 1228, 760, 64], [296, 1322, 990, 232], [10, 170, 245, 310], [10, 775, 245, 190],
+  ].map(([x, y, w, h]) => ({ x, y, w, h }));
+  const viewer = $('viewer'), keyButtons = [...$('key').querySelectorAll('button')], pins = [...viewer.querySelectorAll('.pin')];
+  const pz = new PanZoom(viewer, $('stage'));
+  pz.size(1360, 1601);
+  const INTRO = { title: $('vtitle').textContent, desc: $('vdesc').textContent };
+  let active = -1;
+  function show(i, anim = true) {
+    active = i;
+    if (i < 0) pz.fit(anim); else pz.frame(PARTS[i], anim);
+    const item = i < 0 ? null : keyButtons[i].lastElementChild;
+    $('vnum').textContent = i < 0 ? 'i' : i + 1;
+    $('vtitle').textContent = item ? item.querySelector('b').textContent : INTRO.title;
+    $('vdesc').textContent = item ? item.lastChild.textContent : INTRO.desc;
+    pins.forEach((p, n) => p.classList.toggle('on', n === i));
+    keyButtons.forEach((b, n) => b.setAttribute('aria-current', n === i));
+    $('vprev').disabled = i < 0;
+    $('vnext').textContent = i === PARTS.length - 1 ? 'Start again' : 'Next';
+  }
+  const step = d => show(active + d >= PARTS.length ? -1 : Math.max(-1, active + d));
+  $('vnext').addEventListener('click', () => step(1));
+  $('vprev').addEventListener('click', () => step(-1));
+  $('vfit').addEventListener('click', () => show(-1));
+  $('vin').addEventListener('click', () => pz.zoomTo(pz.s * 1.4, undefined, undefined, true));
+  $('vout').addEventListener('click', () => pz.zoomTo(pz.s / 1.4, undefined, undefined, true));
+  pins.forEach((p, n) => p.addEventListener('click', () => show(n)));
+  keyButtons.forEach((b, n) => b.addEventListener('click', () => {
+    show(n);
+    viewer.closest('.explorer').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }));
+  viewer.addEventListener('keydown', e => {
+    if (e.target !== viewer) return;
+    if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1);
+    else if (e.key === 'Escape' || e.key === '0') show(-1);
+    else if (e.key === '+' || e.key === '=') pz.zoomTo(pz.s * 1.4, undefined, undefined, true);
+    else if (e.key === '-') pz.zoomTo(pz.s / 1.4, undefined, undefined, true);
+    else return;
+    e.preventDefault();
+  });
+  show(-1, false);
+
+  /* ---- enlarge any picture ---- */
+  const lb = $('lb'), lz = new PanZoom($('lb-view'), $('lb-stage'), { wheelPans: true, max: 3 });
+  let opener = null;
+  function open(btn) {
+    const w = +btn.dataset.w, h = +btn.dataset.h, img = $('lb-img');
+    opener = btn;
+    img.src = btn.dataset.src; img.width = w; img.height = h; img.alt = btn.querySelector('img').alt || btn.dataset.title;
+    $('lb-title').textContent = btn.dataset.title;
+    lz.size(w, h);
+    lz.max = w < 800 ? 4 : 3;
+    lb.showModal();
+    const paper = { x: 248, y: 26, w: 1082, h: h - 48 };
+    requestAnimationFrame(() => { if (w < 800) lz.zoomTo(Math.min(lz.vw / (w + 40), 2.2)); else lz.frame(paper, false, true); });
+  }
+  document.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => open(b)));
+  $('lb-close').addEventListener('click', () => lb.close());
+  $('lb-in').addEventListener('click', () => lz.zoomTo(lz.s * 1.4, undefined, undefined, true));
+  $('lb-out').addEventListener('click', () => lz.zoomTo(lz.s / 1.4, undefined, undefined, true));
+  $('lb-width').addEventListener('click', () => lz.fitWidth(true));
+  $('lb-all').addEventListener('click', () => lz.fit(true));
+  lb.addEventListener('close', () => { opener?.focus(); opener = null; });
+})();
+</script>
+</body>
+</html>
