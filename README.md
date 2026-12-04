@@ -70,9 +70,10 @@ What that means in practice:
   Plotter, drawn on `todo`, is what gets shown to other people. It is not a
   decision that Plotter is the product's view or that the POC continues. The
   guide is [`docs/index.html`](docs/index.html), written to be served by
-  GitHub Pages from `docs/`. Its screenshots open in a pan-and-zoom viewer
-  because the owner found the first version hard to read. Pages is not
-  switched on yet: see "State of the repository".
+  GitHub Pages from `docs/` and live at
+  https://alteredcraft.github.io/codebase-observer-poc/. Its screenshots open
+  in a pan-and-zoom viewer because the owner found the first version hard to
+  read.
 
 Where things stand in one paragraph: the six-step POC works on one small
 app (now a todo app); four view mocks exist, and Plotter on `todo` is the
@@ -314,10 +315,11 @@ codebase.
   `run_agent` affects both. Four kept sheets about `todo` are checked in as
   `mocks/plotter_runs.js`.
 - `docs/index.html` is the visual guide to Plotter, a single page with its
-  pictures in `docs/img/`. To publish it, commit and push, then in the
-  repository settings choose Pages, "Deploy from a branch", `main`, `/docs`.
-  The address will be `https://alteredcraft.github.io/codebase-observer-poc/`.
-  Everything in `docs/` is served, including the PDF and the PRD.
+  pictures in `docs/img/`. GitHub Pages serves it from `main`, `/docs`
+  (switched on 2026-12-03) at
+  https://alteredcraft.github.io/codebase-observer-poc/, and rebuilds on
+  every push to `main`. Everything in `docs/` is served, including the PDF
+  and the PRD.
   `docs/.nojekyll` turns off Jekyll. `scripts/guide_screenshots.py` retakes
   the pictures from a running Plotter server. A copy of the guide is also a
   private Artifact of the owner's at
