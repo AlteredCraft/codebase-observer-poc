@@ -129,6 +129,17 @@ pre.refusal { background: var(--paper-2); color: var(--ink); border-left: 4px so
 .diagram { border: 1px solid var(--rule); padding: 8px; overflow-x: auto; }
 .diagram svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--ink); font-family: var(--f-ink); }
 
+.diagram .mono { font-family: var(--f-code); }
+.diagram .serif { font-family: var(--f-pencil); font-style: italic; }
+.byline { font: 500 16px/1.3 var(--f-ink); color: var(--ink-2); margin: -8px 0 0; }
+.compact table { min-width: 620px; table-layout: fixed; }
+.compact thead th:first-child { width: 24%; }
+.compact td b { display: block; font-weight: 600; font-size: 18px; margin-bottom: 4px; }
+.hops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; max-width: 74ch; }
+.hops li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; color: var(--pencil); }
+.hops b { display: block; font: 600 18px/1.3 var(--f-ink); color: var(--ink); }
+.hops code { overflow-wrap: anywhere; }
+
 .thumbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 22px; }
 .thumb { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .win { display: block; position: relative; aspect-ratio: 4 / 5; overflow: hidden; border: 1.5px solid var(--ink); background: var(--paper); padding: 0; cursor: zoom-in; width: 100%; }
@@ -178,6 +189,7 @@ dialog.lb::backdrop { background: var(--mat-2); }
   <h1>Observer Plotter</h1>
   <p class="lede">You ask a question about a codebase. An agent composes a one-off page that answers it. Every figure and number on that page is read from the code graph, every sentence is the agent's own, and the page shows you which is which.</p>
   <ul class="contents">
+    <li><a href="#idea">The idea</a></li>
     <li><a href="#read">Read one sheet</a></li>
     <li><a href="#pens">Ink and pencil</a></li>
     <li><a href="#writes">What the agent writes</a></li>
@@ -187,6 +199,220 @@ dialog.lb::backdrop { background: var(--mat-2); }
     <li><a href="#limits">Limits</a></li>
   </ul>
 </header>
+
+<section id="idea">
+  <h2>Let the model compose the page, not supply the facts</h2>
+  <p class="byline">Sam Keen, Altered Craft. December 2026.</p>
+  <p>I've been building a proof of concept that puts a Python codebase into one graph: what the source says, what ran during the tests, and what was measured in live traffic. Once the graph existed, the open question was what to put on the screen.</p>
+  <p>My first answers were views I designed in advance: a layered map, the routes drawn as metro lines, a strategy-game world you uncover as you explore. They were intriguing, but the most conventional of them wasn't novel, and all of them share a limit. A view designed in advance answers the questions its designer thought of. The common alternative now is to ask a model. A model takes any question, but it also types the numbers itself, and I'm left taking its word for them.</p>
+  <p>Plotter is a third arrangement. The premise is simple: let the model decide what to show, and don't let it be the source of the facts. The rest of this page shows what that looks like on screen. First, here is the idea as three diagrams.</p>
+
+  <h3>Follow one number to the screen</h3>
+  <p>In the todo app I use as the subject, the function that completes a task ran 26 times while the tests ran. That fact sits in the graph. Follow it to the screen three ways, and at each stop ask who is holding the number.</p>
+
+  <figure>
+    <p class="cap">1 of 3. A view designed in advance</p>
+    <div class="diagram">
+      <svg viewBox="0 0 960 150" role="img" aria-label="The code graph holds calls: 26. View code, written once by a person, reads the 26 and passes it to the screen, which shows the graph's number.">
+        <defs>
+          <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f5ad6"/></marker>
+          <marker id="a-pencil" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3f4650"/></marker>
+          <marker id="a-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c9283a"/></marker>
+        </defs>
+        <g fill="#fbfbf7" stroke="currentColor" stroke-width="1.6">
+          <rect x="16" y="24" width="220" height="84"/><rect x="370" y="24" width="220" height="84"/><rect x="796" y="24" width="148" height="84"/>
+        </g>
+        <g fill="none" stroke="#1f5ad6" stroke-width="2.2" marker-end="url(#a-blue)">
+          <line x1="236" y1="66" x2="368" y2="66"/><line x1="590" y1="66" x2="794" y2="66"/>
+        </g>
+        <g fill="currentColor" font-size="16" font-weight="600" text-anchor="middle">
+          <text x="126" y="60">Code graph</text><text x="480" y="60">View</text>
+        </g>
+        <g fill="currentColor" font-size="13.5" text-anchor="middle">
+          <text x="126" y="84" class="mono" font-size="13">calls: 26</text>
+          <text x="480" y="84">written once, by a person</text>
+        </g>
+        <g fill="#3d4963" font-size="14" text-anchor="middle">
+          <text x="870" y="16">What you see</text>
+          <text x="480" y="134">answers what it was built for</text>
+          <text x="870" y="134">the graph's number</text>
+        </g>
+        <g fill="#1f5ad6" font-size="14" font-weight="600" text-anchor="middle"><text x="302" y="58">26</text><text x="692" y="58">26</text></g>
+        <text x="870" y="76" fill="#1f5ad6" font-size="26" font-weight="600" text-anchor="middle">26</text>
+        <line x1="852" y1="84" x2="888" y2="84" stroke="#1f5ad6" stroke-width="2.2"/>
+      </svg>
+    </div>
+  </figure>
+  <p>The view's code reads the 26 and prints it. Nobody retypes it, so it's the graph's number. But a person wrote that view before you had your question, and it shows what they planned for.</p>
+
+  <figure>
+    <p class="cap">2 of 3. A model's answer, as chat or as UI it generates</p>
+    <div class="diagram">
+      <svg viewBox="0 0 960 150" role="img" aria-label="The code graph holds calls: 26. The model reads the 26 and then types it into its answer. The screen shows the model's copy of the number.">
+        <g fill="#fbfbf7" stroke="currentColor" stroke-width="1.6">
+          <rect x="16" y="24" width="220" height="84"/><rect x="370" y="24" width="220" height="84"/><rect x="796" y="24" width="148" height="84"/>
+        </g>
+        <line x1="236" y1="66" x2="368" y2="66" fill="none" stroke="#1f5ad6" stroke-width="2.2" marker-end="url(#a-blue)"/>
+        <line x1="590" y1="66" x2="794" y2="66" fill="none" stroke="#3f4650" stroke-width="2.2" stroke-dasharray="2 5" stroke-linecap="round" marker-end="url(#a-pencil)"/>
+        <g fill="currentColor" font-size="16" font-weight="600" text-anchor="middle">
+          <text x="126" y="60">Code graph</text><text x="480" y="60">Model</text>
+        </g>
+        <g fill="currentColor" font-size="13.5" text-anchor="middle">
+          <text x="126" y="84" class="mono" font-size="13">calls: 26</text>
+          <text x="480" y="84">reads the 26, then types it</text>
+        </g>
+        <g fill="#3d4963" font-size="14" text-anchor="middle">
+          <text x="870" y="16">What you see</text>
+          <text x="480" y="134">answers any question</text>
+          <text x="870" y="134">the model's copy of it</text>
+        </g>
+        <text x="302" y="58" fill="#1f5ad6" font-size="14" font-weight="600" text-anchor="middle">26</text>
+        <text x="692" y="58" fill="#3f4650" font-size="14" text-anchor="middle">26, retyped</text>
+        <text x="870" y="76" fill="#3f4650" font-size="26" font-weight="600" text-anchor="middle">26</text>
+        <line x1="852" y1="84" x2="888" y2="84" stroke="#3f4650" stroke-width="2.2" stroke-dasharray="2 5" stroke-linecap="round"/>
+      </svg>
+    </div>
+  </figure>
+  <p>The model reads 26 from a tool result and types 26 into its answer. What reaches the screen is the model's copy. Usually the copy is right. When it isn't, a wrong number looks exactly like a right one.</p>
+
+  <figure>
+    <p class="cap">3 of 3. A Plotter sheet</p>
+    <div class="diagram">
+      <svg viewBox="0 0 960 360" role="img" aria-label="The code graph sits above three stops: model, checker and page. Step 1: the model reads the graph, 26 included, to decide what to show. Step 2: it passes the checker a reference with no value in it. Step 3: the checker checks the reference against the graph, and refuses the piece back to the model if it fails. Step 4: the checked piece goes to the page over AG-UI. Step 5: the page looks the value up in the graph and draws 26 on the screen.">
+        <g fill="#fbfbf7" stroke="currentColor" stroke-width="1.6">
+          <rect x="16" y="24" width="704" height="60" fill="#f1f2ec"/>
+          <rect x="16" y="196" width="200" height="80"/><rect x="268" y="196" width="200" height="80"/><rect x="520" y="196" width="200" height="80"/><rect x="796" y="196" width="148" height="80"/>
+        </g>
+        <g fill="none" stroke="#1f5ad6" stroke-width="2.2" marker-end="url(#a-blue)">
+          <line x1="116" y1="84" x2="116" y2="194"/><line x1="368" y1="84" x2="368" y2="194"/><line x1="620" y1="84" x2="620" y2="194"/>
+          <line x1="720" y1="236" x2="794" y2="236"/>
+        </g>
+        <g fill="none" stroke="#3f4650" stroke-width="2.2" stroke-dasharray="2 5" stroke-linecap="round" marker-end="url(#a-pencil)">
+          <line x1="216" y1="236" x2="266" y2="236"/><line x1="468" y1="236" x2="518" y2="236"/>
+        </g>
+        <path d="M368,276 C368,330 116,330 116,279" fill="none" stroke="#c9283a" stroke-width="1.8" marker-end="url(#a-red)"/>
+        <g fill="#ffe566" stroke="currentColor" stroke-width="1.5">
+          <circle cx="116" cy="122" r="13"/><circle cx="242" cy="208" r="13"/><circle cx="368" cy="122" r="13"/><circle cx="494" cy="208" r="13"/><circle cx="620" cy="122" r="13"/>
+        </g>
+        <g fill="currentColor" font-size="15" font-weight="600" text-anchor="middle">
+          <text x="116" y="127">1</text><text x="242" y="213">2</text><text x="368" y="127">3</text><text x="494" y="213">4</text><text x="620" y="127">5</text>
+        </g>
+        <g fill="currentColor" font-size="16" font-weight="600" text-anchor="middle">
+          <text x="368" y="50">Code graph</text>
+          <text x="116" y="232">Model</text><text x="368" y="232">Checker</text><text x="620" y="232">Page</text>
+        </g>
+        <g fill="currentColor" font-size="13.5" text-anchor="middle">
+          <text x="368" y="70">source, test traces, live traffic</text>
+          <text x="116" y="254">writes a reference</text>
+          <text x="368" y="254">is it in the graph?</text>
+          <text x="620" y="254">draws the number</text>
+        </g>
+        <g fill="#3d4963" font-size="14">
+          <text x="138" y="150">reads <tspan fill="#1f5ad6" font-weight="600">26</tspan>, to decide</text><text x="138" y="169">what to show</text>
+          <text x="390" y="150">checks the reference</text><text x="390" y="169">against the graph</text>
+          <text x="642" y="150">looks up the</text><text x="642" y="169">value: <tspan fill="#1f5ad6" font-weight="600">26</tspan></text>
+          <text x="870" y="186" text-anchor="middle">What you see</text>
+          <text x="870" y="300" text-anchor="middle">the graph's number</text>
+          <text x="494" y="262" text-anchor="middle" font-size="12.5">AG-UI</text>
+        </g>
+        <text x="242" y="346" fill="#c9283a" font-size="14" font-weight="600" text-anchor="middle">refused, with the reason</text>
+        <text x="757" y="228" fill="#1f5ad6" font-size="14" font-weight="600" text-anchor="middle">26</text>
+        <text x="870" y="246" fill="#1f5ad6" font-size="26" font-weight="600" text-anchor="middle">26</text>
+        <line x1="852" y1="254" x2="888" y2="254" stroke="#1f5ad6" stroke-width="2.2"/>
+      </svg>
+    </div>
+    <figcaption>In all three pictures, a solid blue line carries a value read from the graph and a dotted line carries something the model wrote.</figcaption>
+  </figure>
+  <p>Here the model still reads the graph, 26 included. It has to, to decide what is worth showing. But the 26 stops with the model. What the model sends on is a reference, and the number on screen comes from the graph by a path the model isn't on.</p>
+  <ol class="hops">
+    <li><span class="key-n">1</span><span><b>The model looks things up.</b>A tool result for this route tells it <code>"count": 26, "errors": 19</code> for the function. This is how it knows the number is worth showing.</span></li>
+    <li><span class="key-n">2</span><span><b>It writes a reference, not a value.</b><code>&lt;o-num of="…TodoService.complete" pen="tests" field="calls" route="POST /todos/{todo_id}/complete"&gt;</code> There is no 26 in it.</span></li>
+    <li><span class="key-n">3</span><span><b>The checker looks the reference up.</b>Does the function exist, and was it measured in the tests on that route? If not, the piece goes back to the model with the reason and never reaches the page.</span></li>
+    <li><span class="key-n">4</span><span><b>The checked piece is sent to the page.</b>It travels as an AG-UI state patch: <code>{"type": "STATE_DELTA", "delta": [{"op": "add", "path": "/sheet/blocks/-", …}]}</code> Still no 26.</span></li>
+    <li><span class="key-n">5</span><span><b>The page draws the number.</b>It finds the <code>o-num</code> element, looks the value up in its own copy of the graph, and prints 26 in blue ink.</span></li>
+  </ol>
+  <p>If you use spreadsheets, you already know the difference. A model's answer is a cell with 26 typed into it. A Plotter sheet is a cell with a formula in it: the model writes the formula and the page works out the value.</p>
+  <p>The page and the server talk over <a href="https://docs.ag-ui.com">AG-UI</a>, an open protocol for streaming an agent's run to a front end. The sheet is the run's shared state, and each checked piece arrives as a patch to that state. That is why a sheet fills in piece by piece while the agent is still working.</p>
+  <p>The difference shows most clearly when the model gets something wrong.</p>
+  <div class="tablewrap compact">
+    <table>
+      <thead><tr><th>The model's mistake</th><th>In a model's answer</th><th class="us">On a Plotter sheet</th></tr></thead>
+      <tbody>
+        <tr><th>It copies the number wrong</th><td>The wrong number is on screen and looks like any other.</td><td class="us">It can't happen to a bound number. The model never copied it.</td></tr>
+        <tr><th>It names a function that doesn't exist</th><td>The name is on screen and reads as plausible.</td><td class="us">The checker refuses the piece. It never reaches the page.</td></tr>
+        <tr><th>It points at a real function, but the wrong one</th><td>Wrong, with no sign of it.</td><td class="us">Not caught. You get a true number about the wrong thing.</td></tr>
+        <tr><th>It types a number instead of binding it</th><td>This is the normal case.</td><td class="us">Shown, with a dotted underline, and counted in the title block.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Two decisions, usually made by the same party</h3>
+  <p>Each of these approaches settles two things: who decides what is on the screen, and where the values come from.</p>
+  <div class="tablewrap compact">
+    <table>
+      <thead><tr><th></th><th>The model types the values</th><th>The values are read from the data</th></tr></thead>
+      <tbody>
+        <tr><th>A person decides what is on screen, in advance</th><td><b>A summary box in a designed app</b>The layout is fixed and a model fills in the text.</td><td><b>A dashboard or a fixed view</b>Numbers you can rely on, for the questions someone planned.</td></tr>
+        <tr><th>The model decides, for each question</th><td><b>A chat answer, or UI the model generates</b>Any question. You take the model's word for the numbers.</td><td class="us"><b>A Plotter sheet</b>Any question. The model composes the page and the page reads the numbers.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Hand the model the layout and it usually gets the values too. Keep the values in the data and you usually get a layout someone fixed in advance. Plotter separates the two decisions. The model gets the first one and not the second.</p>
+
+  <h3>What a saved answer holds</h3>
+  <p>The same separation matters again when you keep an answer and the code later changes.</p>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 960 284" role="img" aria-label="Two rows compare what is stored. A saved model answer stores the sentence with 26 in it, so it shows 26 at the time and still shows 26 after the code changes, with nothing marking it as old. A kept Plotter sheet stores a reference, so it shows 26 at the time and the new count after the code changes, read again from the new graph, with its wording marked as older.">
+        <defs>
+          <marker id="a-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+        </defs>
+        <line x1="750" y1="36" x2="750" y2="250" stroke="#c9283a" stroke-width="1.6" stroke-dasharray="6 5"/>
+        <g fill="#fbfbf7" stroke="currentColor" stroke-width="1.6">
+          <rect x="230" y="44" width="310" height="62"/><rect x="580" y="44" width="108" height="62"/><rect x="806" y="44" width="108" height="62"/>
+          <rect x="230" y="170" width="310" height="62"/><rect x="580" y="170" width="108" height="62"/><rect x="806" y="170" width="108" height="62"/>
+        </g>
+        <g fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#a-ink)">
+          <line x1="540" y1="75" x2="578" y2="75"/><line x1="688" y1="75" x2="804" y2="75"/>
+          <line x1="540" y1="201" x2="578" y2="201"/><line x1="688" y1="201" x2="804" y2="201"/>
+        </g>
+        <g fill="currentColor" font-size="17" font-weight="600">
+          <text x="16" y="70">A saved model answer</text>
+          <text x="16" y="196">A kept Plotter sheet</text>
+        </g>
+        <g fill="#3d4963" font-size="14">
+          <text x="16" y="92">holds the value</text>
+          <text x="16" y="218">holds the reference</text>
+          <g text-anchor="middle">
+            <text x="385" y="28">Stored</text><text x="634" y="28">Shown at the time</text><text x="860" y="28">Shown after the change</text>
+            <text x="860" y="126">still 26</text><text x="860" y="145">nothing marks it as old</text>
+            <text x="860" y="252">read again from the new graph</text><text x="860" y="271">its wording is marked as older</text>
+          </g>
+          <text x="742" y="271" text-anchor="end" fill="#c9283a" font-weight="600">The code changes and the graph is rebuilt</text>
+        </g>
+        <text x="385" y="81" class="serif" fill="#3f4650" font-size="17" text-anchor="middle">“In tests the route ran 26 times”</text>
+        <text x="385" y="206" class="mono" fill="currentColor" font-size="12.5" text-anchor="middle">&lt;o-num of="…complete" field="calls"&gt;</text>
+        <g font-size="24" font-weight="600" text-anchor="middle">
+          <text x="634" y="82" fill="#3f4650">26</text><text x="860" y="82" fill="#3f4650">26</text>
+          <text x="634" y="208" fill="#1f5ad6">26</text>
+        </g>
+        <text x="860" y="206" fill="#1f5ad6" font-size="17" font-weight="600" text-anchor="middle">the new count</text>
+        <g fill="none" stroke-width="2.2">
+          <line x1="618" y1="89" x2="650" y2="89" stroke="#3f4650" stroke-dasharray="2 5" stroke-linecap="round"/>
+          <line x1="844" y1="89" x2="876" y2="89" stroke="#3f4650" stroke-dasharray="2 5" stroke-linecap="round"/>
+          <line x1="618" y1="215" x2="650" y2="215" stroke="#1f5ad6"/>
+          <line x1="816" y1="214" x2="904" y2="214" stroke="#1f5ad6"/>
+        </g>
+      </svg>
+    </div>
+    <figcaption>A number with a dotted underline was typed by the model. A number with a solid blue underline is read from the graph each time the page draws.</figcaption>
+  </figure>
+  <p>A saved model answer holds the number as text. A kept sheet holds the reference, so after the code changes and the graph is rebuilt, the sheet draws the current number, and its title block notes that the wording was written against an older graph.</p>
+
+  <h3>What this doesn't solve</h3>
+  <p>None of this makes the model's sentences true. Its wording isn't checked, and the page draws it differently so you can tell which is which. The model can also still type a number instead of binding it. The page marks those and counts them.</p>
+  <p>This is a design mock inside a proof of concept, drawn on one small app, and I haven't decided it's the right view. It's the one I chose to show people. The guide below walks through it, starting with a single sheet.</p>
+</section>
 
 <section id="read">
   <h2>One sheet, read closely</h2>
